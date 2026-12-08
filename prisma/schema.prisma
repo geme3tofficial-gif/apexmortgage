@@ -1,0 +1,80 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountType {
+  CHECKING @map("checking")
+  SAVINGS  @map("savings")
+  CURRENT  @map("current")
+
+  @@map("account_type")
+}
+
+enum AccountStatus {
+  ACTIVE     @map("active")
+  RESTRICTED @map("restricted")
+  CLOSED     @map("closed")
+
+  @@map("account_status")
+}
+
+enum VerificationStatus {
+  PENDING  @map("pending")
+  VERIFIED @map("verified")
+  REJECTED @map("rejected")
+
+  @@map("verification_status")
+}
+
+model User {
+  id               String    @id @db.Uuid
+  firstName        String    @map("first_name") @db.VarChar(100)
+  lastName         String    @map("last_name") @db.VarChar(100)
+  countryCode      String?   @map("country_code") @db.VarChar(8)
+  phoneNumber      String?   @map("phone_number") @db.VarChar(32)
+  dateOfBirth      DateTime? @map("date_of_birth") @db.Date
+  gender           String?   @db.VarChar(32)
+  country          String?   @db.VarChar(100)
+  state            String?   @db.VarChar(100)
+  city             String?   @db.VarChar(100)
+  address          String?   @db.VarChar(255)
+  zipCode          String?   @map("zip_code") @db.VarChar(32)
+  profileImagePath String?   @map("profile_image_path") @db.VarChar(512)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  accounts         Account[]
+
+  @@map("users")
+}
+
+model Account {
+  id                       String             @id @default(uuid()) @db.Uuid
+  userId                   String             @map("user_id") @db.Uuid
+  accountNumber            String             @unique @map("account_number") @db.VarChar(34)
+  accountType              AccountType        @map("account_type")
+  currency                 String             @db.Char(3)
+  balance                  Decimal            @default(0) @db.Decimal(19, 2)
+  spendingLimit            Decimal?           @map("spending_limit") @db.Decimal(19, 2)
+  rewardPoints             Decimal            @default(0) @map("reward_points") @db.Decimal(19, 2)
+  homeLoanBalance          Decimal            @default(0) @map("home_loan_balance") @db.Decimal(19, 2)
+  cashCardBalance          Decimal            @default(0) @map("cash_card_balance") @db.Decimal(19, 2)
+  autoLoanBalance          Decimal            @default(0) @map("auto_loan_balance") @db.Decimal(19, 2)
+  spent                    Decimal            @default(0) @db.Decimal(19, 2)
+  percentUsage             Decimal?           @map("percent_usage") @db.Decimal(5, 2)
+  verificationStatus       VerificationStatus @default(PENDING) @map("verification_status")
+  status                   AccountStatus      @default(ACTIVE)
+  statusReason             String?            @map("status_reason") @db.Text
+  transferAccess           Boolean            @default(false) @map("transfer_access")
+  verificationDocumentPath String?            @map("verification_document_path") @db.VarChar(512)
+  createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user                     User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@map("accounts")
+}

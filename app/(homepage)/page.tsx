@@ -1,0 +1,410 @@
+import Image from "next/image";
+import Link from "next/link";
+import AuthForm from "../../components/auth-form";
+import PaymentCard from "../../components/payment-card";
+
+const accountCards = [
+  {
+    eyebrow: "Plan for home",
+    title: "A mortgage made for your next move",
+    description:
+      "Explore home financing options and get clear on the steps ahead.",
+    image: "/images/home/personal-financing-img.png",
+    alt: "A parent and child preparing food together at home",
+    href: "/mortgages",
+  },
+  {
+    eyebrow: "Everyday money",
+    title: "Simple ways to stay on track",
+    description:
+      "Find helpful resources for managing payments and building your plans.",
+    image: "/images/home/ways-to-pay-img.png",
+    alt: "A customer using a phone to manage everyday finances",
+    href: "/accounts",
+  },
+];
+
+const benefits = [
+  "Mortgage choices for different goals",
+  "Guidance in plain language",
+  "A simple way to get started online",
+  "Help for buying, renewing, and refinancing",
+  "Advice from people who listen",
+  "Support when you need a next step",
+];
+
+const topics = [
+  { title: "Buying a home", image: "mortgage-icon.png", href: "/mortgages" },
+  { title: "Mortgage renewal", image: "credit-card-icon.png", href: "/mortgages" },
+  { title: "Home equity", image: "payment-overview-icon.png", href: "/lending" },
+  { title: "Build your savings", image: "target-icon.png", href: "/savings" },
+  { title: "New to Canada", image: "newcomer-icon.png", href: "/accounts" },
+  { title: "Student finances", image: "students-icon.png", href: "/accounts" },
+  { title: "Cross-border planning", image: "flag-usa-icon.png", href: "/smart-advice" },
+];
+
+const currencies = [
+  { code: "CAD", country: "Canada", symbol: "C$" },
+  { code: "USD", country: "United States", symbol: "$" },
+  { code: "EUR", country: "Eurozone", symbol: "€" },
+  { code: "GBP", country: "United Kingdom", symbol: "£" },
+  { code: "JPY", country: "Japan", symbol: "¥" },
+  { code: "AUD", country: "Australia", symbol: "A$" },
+];
+
+export default function HomePage() {
+  return (
+    <>
+      <div className="info-strip">
+        <div className="page-width info-strip-inner">
+          <span aria-hidden="true" className="info-icon">
+            i
+          </span>
+          <p>
+            Apex Mortgage offers personalized guidance to help you make
+            confident decisions about home financing.
+          </p>
+        </div>
+      </div>
+      <section className="home-hero">
+        <div className="page-width home-hero-inner">
+          <div className="home-hero-message">
+            <span className="sample-pill">
+              <span aria-hidden="true">✦</span> Apex Mortgage
+            </span>
+            <h1>Make yourself at home.</h1>
+            <p>
+              Explore mortgage options, get thoughtful advice, and take your
+              next step with a team that puts your plans first.
+            </p>
+            <Link className="button button-primary" href="/mortgages">
+              Explore mortgages
+            </Link>
+          </div>
+          <div className="home-hero-visual">
+            <PaymentCard className="home-debit-card" />
+          </div>
+          <aside aria-labelledby="home-signin-title" className="home-signin-card">
+            <h2 id="home-signin-title">Sign on to your account</h2>
+            <p className="home-signin-intro">
+              Pick up where you left off.
+            </p>
+            <AuthForm mode="login" submitLabel="Sign on" />
+            <p className="security-note">
+              <span aria-hidden="true">⌂</span> Your account access stays private
+            </p>
+          </aside>
+        </div>
+      </section>
+      <section className="sample-section">
+        <div className="page-width">
+          <div className="sample-section-heading">
+            <p>Welcome to Apex Mortgage</p>
+            <h2>Do more with your account</h2>
+          </div>
+          <div className="account-grid">
+            <article className="quick-links-card">
+              <h3>Quick links</h3>
+              <div className="quick-meet">
+                <p><span aria-hidden="true">◷</span> Need to meet?</p>
+                <Link className="button button-primary" href="/contactus">
+                  Meet with us
+                </Link>
+                <span>Connect with our mortgage team</span>
+              </div>
+              <ul>
+                <li><span aria-hidden="true">%</span><Link href="/mortgages">Mortgage options</Link></li>
+                <li><span aria-hidden="true">⌂</span><Link href="/smart-advice">Homebuyer advice</Link></li>
+                <li><span aria-hidden="true">↻</span><Link href="/mortgages">Renew your mortgage</Link></li>
+                <li><span aria-hidden="true">▣</span><Link href="/ways-to-finance">Ways to finance</Link></li>
+              </ul>
+            </article>
+            {accountCards.map((card) => (
+              <article className="sample-image-card" key={card.title}>
+                <Image
+                  alt={card.alt}
+                  height={219}
+                  src={card.image}
+                  width={388}
+                />
+                <div className="sample-image-card-body">
+                  <span>{card.eyebrow}</span>
+                  <h3>{card.title}</h3>
+                  <p>{card.description}</p>
+                  <Link className="sample-link" href={card.href}>
+                    Explore <span aria-hidden="true">›</span>
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+      <section className="sample-section sample-section-gray">
+        <div className="page-width">
+          <div className="sample-section-heading sample-section-heading-left">
+            <h2>Why choose Apex?</h2>
+          </div>
+          <div className="benefit-layout">
+            <div>
+              <ul className="benefit-grid">
+                {benefits.map((benefit, index) => (
+                  <li key={benefit}>
+                    <span aria-hidden="true" className="benefit-icon">
+                      {["⌂", "◷", "✓", "↗", "◎", "▣"][index]}
+                    </span>
+                    <span>{benefit}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link className="sample-link benefit-link" href="/smart-advice">
+                Find more ways we can help <span aria-hidden="true">›</span>
+              </Link>
+            </div>
+            <article className="sample-image-card benefit-card">
+              <Image
+                alt="A customer reviewing a plan at home"
+                height={219}
+                src="/images/home/financing-plan-img.png"
+                width={387}
+              />
+              <div className="sample-image-card-body">
+                <span>Support shaped around you</span>
+                <h3>A plan for your priorities</h3>
+                <p>
+                  Get clear answers and practical guidance as you plan your next
+                  move.
+                </p>
+                <Link className="sample-link" href="/about">
+                  Learn about Apex <span aria-hidden="true">›</span>
+                </Link>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section className="sample-section">
+        <div className="page-width">
+          <div className="sample-section-heading">
+            <p>Here for what comes next</p>
+            <h2>For all your financing needs</h2>
+          </div>
+          <div className="needs-grid">
+            <Link className="needs-card" href="/mortgages">
+              <Image
+                alt="A family making a home together"
+                fill
+                src="/images/home/personal-financing-img.png"
+              />
+              <span className="needs-card-overlay" />
+              <span className="needs-card-copy">
+                <strong>Mortgages</strong>
+                <span>Explore options for your next home</span>
+              </span>
+            </Link>
+            <Link className="needs-card" href="/lending">
+              <Image
+                alt="A person comfortably managing everyday finances"
+                fill
+                src="/images/home/ways-to-pay-img.png"
+              />
+              <span className="needs-card-overlay" />
+              <span className="needs-card-copy">
+                <strong>Lending</strong>
+                <span>Find a way to fund your plans</span>
+              </span>
+            </Link>
+            <Link className="needs-card" href="/savings">
+              <Image
+                alt="A person planning a financial goal"
+                fill
+                src="/images/home/financing-plan-img.png"
+              />
+              <span className="needs-card-overlay" />
+              <span className="needs-card-copy">
+                <strong>Savings &amp; planning</strong>
+                <span>Make room for what matters</span>
+              </span>
+            </Link>
+          </div>
+        </div>
+      </section>
+      <section className="sample-section sample-section-gray">
+        <div className="page-width">
+          <div className="sample-section-heading">
+            <p>Everyday financial tools</p>
+            <h2>Credit options for real life</h2>
+          </div>
+          <div className="credit-spotlight">
+            <PaymentCard className="credit-spotlight-card" />
+            <div className="credit-spotlight-copy">
+              <p>
+                Explore borrowing options with the flexibility and support to
+                fit your day-to-day plans.
+              </p>
+              <p>
+                From home improvements to life’s milestones, get clear
+                information before you decide.
+              </p>
+              <Link className="button button-primary" href="/credit-cards">
+                Explore credit options
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section className="sample-section">
+        <div className="page-width">
+          <div className="sample-section-heading">
+            <h2>Looking for something specific?</h2>
+          </div>
+          <div className="topics-grid">
+            {topics.map((topic) => (
+              <Link className="topic-link" href={topic.href} key={topic.title}>
+                <Image
+                  alt=""
+                  height={90}
+                  src={`/images/home/${topic.image}`}
+                  width={90}
+                />
+                <span>{topic.title}</span>
+                <span aria-hidden="true" className="topic-chevron">›</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+      <section className="sample-section sample-section-gray">
+        <div className="page-width join-layout">
+          <div className="join-copy">
+            <p className="sample-kicker">Start your journey with us</p>
+            <h2>An easier way to get started</h2>
+            <p>
+              Begin online and get support from our team as you explore your
+              home financing options.
+            </p>
+            <ul className="join-benefits">
+              <li><span>✓</span> Tell us what you are planning</li>
+              <li><span>✓</span> Explore mortgage options that fit</li>
+              <li><span>✓</span> Get help with your next steps</li>
+            </ul>
+            <Link className="button button-primary" href="/register">
+              Create an account
+            </Link>
+          </div>
+          <Image
+            alt="A smiling financial advisor"
+            className="join-person"
+            height={577}
+            src="/images/home/cta-img-person.png"
+            width={524}
+          />
+        </div>
+      </section>
+      <section className="sample-section">
+        <div className="page-width">
+          <div className="sample-section-heading">
+            <p>Foreign exchange</p>
+            <h2>Plan for life across borders</h2>
+          </div>
+          <div aria-label="Supported currencies" className="currency-grid">
+            {currencies.map((currency, index) => (
+              <div className="currency-card" key={currency.code}>
+                <span aria-hidden="true" className={`currency-flag currency-flag-${index + 1}`}>
+                  {currency.symbol}
+                </span>
+                <span className="currency-country">{currency.country}</span>
+                <strong>{currency.code}</strong>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+      <section className="sample-section">
+        <div className="page-width">
+          <div className="sample-section-heading">
+            <h2>Discover other ways we can help</h2>
+          </div>
+          <div className="discover-grid">
+            <article className="sample-image-card">
+              <Image
+                alt="A secure and protected home"
+                height={211}
+                src="/images/home/fraud-protection-img.png"
+                width={380}
+              />
+              <div className="sample-image-card-body">
+                <span>Protect what matters</span>
+                <h3>Home protection</h3>
+                <p>Learn about ways to help safeguard your home and finances.</p>
+                <Link className="sample-link" href="/insurance">
+                  Learn more <span aria-hidden="true">›</span>
+                </Link>
+              </div>
+            </article>
+            <article className="sample-image-card">
+              <Image
+                alt="A person exploring investment choices"
+                height={219}
+                src="/images/home/man-investing-img.png"
+                width={388}
+              />
+              <div className="sample-image-card-body">
+                <span>Make a plan</span>
+                <h3>Build your future</h3>
+                <p>Find practical guidance for your long-term financial goals.</p>
+                <Link className="sample-link" href="/investment">
+                  Explore advice <span aria-hidden="true">›</span>
+                </Link>
+              </div>
+            </article>
+            <article className="sample-image-card">
+              <Image
+                alt="A person discussing a loan with an advisor"
+                height={219}
+                src="/images/home/woman-get-loan-help-img.png"
+                width={379}
+              />
+              <div className="sample-image-card-body">
+                <span>Talk it through</span>
+                <h3>Get personal support</h3>
+                <p>Connect with our team when you are ready to take a step.</p>
+                <Link className="sample-link" href="/contactus">
+                  Contact our team <span aria-hidden="true">›</span>
+                </Link>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section className="sample-section sample-section-gray home-questions">
+        <div className="page-width">
+          <div className="sample-section-heading">
+            <h2>Questions?</h2>
+          </div>
+          <div className="question-search">
+            <label className="visually-hidden" htmlFor="question">
+              Search for an answer
+            </label>
+            <input id="question" placeholder="Enter your question" />
+            <Link aria-label="Browse answers" href="/smart-advice">
+              ⌕
+            </Link>
+          </div>
+          <p>Find clear answers and helpful guidance for your next step.</p>
+        </div>
+      </section>
+      <section className="home-trust">
+        <div className="page-width home-trust-inner">
+          <span aria-hidden="true">⌂</span>
+          <p>
+            A clearer path to home starts with good guidance.
+          </p>
+          <Link className="sample-link" href="/contactus">
+            Talk to Apex <span aria-hidden="true">›</span>
+          </Link>
+        </div>
+      </section>
+    </>
+  );
+}
