@@ -19,6 +19,86 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function getErrorCode(error: unknown): string {
+  return isRecord(error) && typeof error.code === "string"
+    ? error.code
+    : "unknown";
+}
+
+function getErrorName(error: unknown): string {
+  return error instanceof Error ? error.name : "UnknownError";
+}
+
+function getAuthSignUpFailure(
+  code: string | undefined,
+  status: number | undefined,
+): { message: string; status: number } {
+  if (
+    status === 429 ||
+    code === "over_email_send_rate_limit" ||
+    code === "over_request_rate_limit"
+  ) {
+    return {
+      message:
+        "Too many registration or confirmation attempts. Please wait before trying again.",
+      status: 429,
+    };
+  }
+
+  switch (code) {
+    case "email_exists":
+    case "user_already_exists":
+    case "identity_already_exists":
+      return {
+        message:
+          "An account with this email may already exist. Try signing in or use Forgot User ID. If you have not registered, contact support.",
+        status: 409,
+      };
+    case "email_address_invalid":
+      return { message: "Enter a valid email address.", status: 400 };
+    case "weak_password":
+      return {
+        message:
+          "Choose a stronger password that meets the account security requirements.",
+        status: 400,
+      };
+    case "email_provider_disabled":
+    case "signup_disabled":
+    case "provider_disabled":
+      return {
+        message:
+          "Email registration is currently unavailable. Please contact support.",
+        status: 503,
+      };
+    case "email_address_not_authorized":
+      return {
+        message:
+          "This email address is not authorized for registration. Please contact support.",
+        status: 403,
+      };
+    case "captcha_failed":
+      return {
+        message:
+          "Registration verification failed. Please refresh the page and try again.",
+        status: 400,
+      };
+    default:
+      if (status === undefined || status >= 500) {
+        return {
+          message:
+            "The account service is temporarily unavailable. Please try again later.",
+          status: 503,
+        };
+      }
+
+      return {
+        message:
+          "The account service could not create your account. Please check your details or contact support.",
+        status: 400,
+      };
+  }
+}
+
 function stringField(
   body: Record<string, unknown>,
   field: string,
@@ -134,59 +214,146 @@ export async function POST(request: Request) {
   }
 
   const email = emailValue.toLowerCase();
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-  });
+  let supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
-  if (error || !data.user || data.user.identities?.length === 0) {
+  try {
+    supabase = await createSupabaseServerClient();
+  } catch (error) {
+    console.error("Supabase client setup failed during registration.", {
+      errorName: getErrorName(error),
+    });
     return Response.json(
-      { error: "Could not create the account. Check the email and try again." },
-      { status: 400 },
+      {
+        error:
+          "Account registration is temporarily unavailable. Please try again later.",
+      },
+      { status: 503 },
+    );
+  }
+
+  let signUpResult: Awaited<ReturnType<typeof supabase.auth.signUp>>;
+
+  try {
+    signUpResult = await supabase.auth.signUp({ email, password });
+  } catch (error) {
+    console.error("Supabase sign-up request failed.", {
+      errorName: getErrorName(error),
+    });
+    return Response.json(
+      {
+        error:
+          "The account service could not be reached. Please try again later.",
+      },
+      { status: 503 },
+    );
+  }
+
+  const { data, error } = signUpResult;
+
+  if (error) {
+    console.error("Supabase rejected account registration.", {
+      code: error.code ?? "unknown",
+      status: error.status ?? null,
+    });
+    const failure = getAuthSignUpFailure(error.code, error.status);
+
+    return Response.json(
+      { error: failure.message },
+      { status: failure.status },
+    );
+  }
+
+  if (!data.user) {
+    console.error("Supabase registration returned no user.");
+    return Response.json(
+      {
+        error:
+          "The account service did not finish creating your account. Please contact support.",
+      },
+      { status: 502 },
+    );
+  }
+
+  if (data.user.identities?.length === 0) {
+    console.warn("Supabase returned no identities for account registration.");
+    return Response.json(
+      {
+        error:
+          "An account with this email may already exist. Try signing in or use Forgot User ID. If you have not registered, contact support.",
+      },
+      { status: 409 },
     );
   }
 
   const registeredUser = data.user;
   const isDemo = process.env.NODE_ENV !== "production";
 
-  const { loginId } = await prisma.$transaction(async (transaction) => {
-    const profile = await transaction.user.create({
-      data: {
-        id: registeredUser.id,
-        firstName,
-        lastName,
-        countryCode,
-        phoneNumber,
-        dateOfBirth,
-        gender: gender.toLowerCase(),
-        country,
-        state,
-        city,
-        address,
-        zipCode,
-      },
-      select: { loginId: true },
+  let loginId: string;
+
+  try {
+    const profile = await prisma.$transaction(async (transaction) => {
+      const createdProfile = await transaction.user.create({
+        data: {
+          id: registeredUser.id,
+          firstName,
+          lastName,
+          countryCode,
+          phoneNumber,
+          dateOfBirth,
+          gender: gender.toLowerCase(),
+          country,
+          state,
+          city,
+          address,
+          zipCode,
+        },
+        select: { loginId: true },
+      });
+
+      await transaction.account.create({
+        data: {
+          userId: registeredUser.id,
+          accountNumber: randomBytes(10).toString("hex").toUpperCase(),
+          accountType: accountTypes[accountTypeValue],
+          currency: accountCurrency,
+          balance: "0.00",
+          verificationStatus: isDemo
+            ? VerificationStatus.VERIFIED
+            : VerificationStatus.PENDING,
+          status: AccountStatus.ACTIVE,
+          transferAccess: isDemo,
+          isDemo,
+        },
+      });
+
+      return createdProfile;
     });
 
-    await transaction.account.create({
-      data: {
-        userId: registeredUser.id,
-        accountNumber: randomBytes(10).toString("hex").toUpperCase(),
-        accountType: accountTypes[accountTypeValue],
-        currency: accountCurrency,
-        balance: "0.00",
-        verificationStatus: isDemo
-          ? VerificationStatus.VERIFIED
-          : VerificationStatus.PENDING,
-        status: AccountStatus.ACTIVE,
-        transferAccess: isDemo,
-        isDemo,
-      },
+    loginId = profile.loginId;
+  } catch (error) {
+    const code = getErrorCode(error);
+    console.error("Apex profile setup failed after Supabase sign-up.", {
+      code,
     });
 
-    return profile;
-  });
+    if (code === "P2002") {
+      return Response.json(
+        {
+          error:
+            "Supabase accepted the sign-up, but an Apex profile already exists for this account. Try signing in or contact support instead of registering again.",
+        },
+        { status: 409 },
+      );
+    }
+
+    return Response.json(
+      {
+        error:
+          "Supabase accepted the sign-up, but Apex could not finish setting up your profile. Contact support before trying again.",
+      },
+      { status: 500 },
+    );
+  }
 
   if (data.session) {
     return Response.json(
