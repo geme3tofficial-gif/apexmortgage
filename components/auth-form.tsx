@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
-type AuthMode = "login" | "register" | "reset";
+type AuthMode = "login" | "register" | "reset" | "user-id";
 
 type RegistrationField =
   | "firstName"
@@ -134,6 +134,11 @@ export default function AuthForm({
 }) {
   const router = useRouter();
   const [message, setMessage] = useState("");
+  const [loginError, setLoginError] = useState<{
+    id: number;
+    message: string;
+  } | null>(null);
+  const [isLoginErrorVisible, setIsLoginErrorVisible] = useState(false);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [registerStep, setRegisterStep] = useState(1);
   const [registrationDetails, setRegistrationDetails] = useState(
@@ -143,9 +148,35 @@ export default function AuthForm({
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [requiresMfa, setRequiresMfa] = useState(false);
   const [latestBirthDate, setLatestBirthDate] = useState<string | undefined>(
     undefined,
   );
+
+  useEffect(() => {
+    if (!loginError) {
+      return;
+    }
+
+    const fadeTimeout = window.setTimeout(
+      () => setIsLoginErrorVisible(false),
+      3700,
+    );
+    const dismissTimeout = window.setTimeout(() => setLoginError(null), 4000);
+
+    return () => {
+      window.clearTimeout(fadeTimeout);
+      window.clearTimeout(dismissTimeout);
+    };
+  }, [loginError]);
+
+  function showLoginError(errorMessage: string) {
+    setLoginError((current) => ({
+      id: (current?.id ?? 0) + 1,
+      message: errorMessage,
+    }));
+    setIsLoginErrorVisible(true);
+  }
 
   function updateRegistrationField(field: RegistrationField, value: string) {
     setRegistrationDetails((details) => ({ ...details, [field]: value }));
@@ -182,26 +213,78 @@ export default function AuthForm({
 
     setIsSubmitting(true);
     setMessage("");
+    setLoginError(null);
+    setIsLoginErrorVisible(false);
 
     try {
       if (mode === "login") {
+        if (requiresMfa) {
+          const formData = new FormData(event.currentTarget);
+          const response = await fetch("/api/auth/mfa/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code: formData.get("code") }),
+          });
+          const result = (await response.json()) as { error?: string };
+
+          if (!response.ok) {
+            showLoginError(
+              result.error ?? "Verification failed. Please try again.",
+            );
+            return;
+          }
+
+          router.replace("/dashboard");
+          return;
+        }
+
         const formData = new FormData(event.currentTarget);
         const response = await fetch("/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            email: formData.get("email"),
+            loginId: formData.get("loginId"),
             password: formData.get("password"),
           }),
         });
-        const result = (await response.json()) as { error?: string };
+        const result = (await response.json()) as {
+          error?: string;
+          requiresMfa?: boolean;
+        };
 
         if (!response.ok) {
-          setMessage(result.error ?? "Sign-in failed. Please try again.");
+          showLoginError(result.error ?? "Sign-in failed. Please try again.");
+          return;
+        }
+
+        if (result.requiresMfa) {
+          setRequiresMfa(true);
+          setMessage("Enter the code from your authenticator app to continue.");
           return;
         }
 
         router.replace("/dashboard");
+        return;
+      }
+
+      if (mode === "user-id") {
+        const formData = new FormData(event.currentTarget);
+        const response = await fetch("/api/auth/user-id-reminder", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: formData.get("email") }),
+        });
+        const result = (await response.json()) as { error?: string; message?: string };
+
+        if (!response.ok) {
+          setMessage(result.error ?? "Could not send a User ID reminder.");
+          return;
+        }
+
+        setMessage(
+          result.message ??
+            "If the email matches an account, we’ll send its User ID.",
+        );
         return;
       }
 
@@ -218,6 +301,7 @@ export default function AuthForm({
         const result = (await response.json()) as {
           authenticated?: boolean;
           error?: string;
+          loginId?: string;
           message?: string;
         };
 
@@ -238,7 +322,11 @@ export default function AuthForm({
       }
 
     } catch {
-      setMessage("The request could not be completed. Please try again.");
+      if (mode === "login") {
+        showLoginError("The request could not be completed. Please try again.");
+      } else {
+        setMessage("The request could not be completed. Please try again.");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -602,53 +690,93 @@ export default function AuthForm({
           </>
         ) : (
           <>
-            <div className="field">
-              <label htmlFor="email">Email address</label>
-              <input
-                autoComplete="email"
-                id="email"
-                name="email"
-                placeholder="name@example.com"
-                required
-                type="email"
-              />
-              {mode === "login" && (
-                <label className="remember-row">
-                  <input name="remember" type="checkbox" />
-                  Remember my account
-                </label>
-              )}
-            </div>
-            {mode === "login" && (
+            {mode === "login" && requiresMfa ? (
               <div className="field">
-                <div className="password-row">
-                  <label htmlFor="password">Password</label>
-                  <Link href="/reset-password">Forgot password?</Link>
-                </div>
+                <label htmlFor="authenticator-code">Authenticator code</label>
                 <input
-                  autoComplete="current-password"
-                  id="password"
-                  minLength={12}
-                  name="password"
-                  placeholder="At least 12 characters"
+                  autoComplete="one-time-code"
+                  id="authenticator-code"
+                  inputMode="numeric"
+                  maxLength={8}
+                  minLength={6}
+                  name="code"
+                  pattern="[0-9]{6,8}"
                   required
-                  type={isPasswordVisible ? "text" : "password"}
+                  type="text"
                 />
-                <label className="remember-row">
-                  <input
-                    checked={isPasswordVisible}
-                    onChange={(e) => setIsPasswordVisible(e.target.checked)}
-                    type="checkbox"
-                  />
-                  Show password
-                </label>
               </div>
+            ) : (
+              <>
+                <div className="field">
+                  <label htmlFor={mode === "login" ? "login-id" : "email"}>
+                    {mode === "login" ? "User ID" : "Email address"}
+                  </label>
+                  <input
+                    autoComplete={mode === "login" ? "username" : "email"}
+                    id={mode === "login" ? "login-id" : "email"}
+                    inputMode={mode === "login" ? "numeric" : undefined}
+                    maxLength={mode === "login" ? 10 : undefined}
+                    minLength={mode === "login" ? 10 : undefined}
+                    name={mode === "login" ? "loginId" : "email"}
+                    pattern={mode === "login" ? "[0-9]{10}" : undefined}
+                    placeholder={mode === "login" ? "0009292532" : "name@example.com"}
+                    required
+                    type={mode === "login" ? "text" : "email"}
+                  />
+                  {mode === "login" && (
+                    <label className="remember-row">
+                      <input name="remember" type="checkbox" />
+                      Remember my account
+                    </label>
+                  )}
+                </div>
+                {mode === "login" && (
+                  <div className="field">
+                    <div className="password-row">
+                      <label htmlFor="password">Password</label>
+                      <span className="auth-recovery-links">
+                        <Link href="/forgot-user-id">Forgot User ID?</Link>
+                        <Link href="/reset-password">Forgot password?</Link>
+                      </span>
+                    </div>
+                    <input
+                      autoComplete="current-password"
+                      id="password"
+                      minLength={12}
+                      name="password"
+                      placeholder="At least 12 characters"
+                      required
+                      type={isPasswordVisible ? "text" : "password"}
+                    />
+                    <label className="remember-row">
+                      <input
+                        checked={isPasswordVisible}
+                        onChange={(e) => setIsPasswordVisible(e.target.checked)}
+                        type="checkbox"
+                      />
+                      Show password
+                    </label>
+                  </div>
+                )}
+              </>
             )}
             <div className="auth-actions">
-              {mode === "login" && (
+              {mode === "login" && !requiresMfa && (
                 <Link className="button button-outline" href="/register">
                   Register
                 </Link>
+              )}
+              {mode === "login" && requiresMfa && (
+                <button
+                  className="button button-outline"
+                  onClick={() => {
+                    setRequiresMfa(false);
+                    setMessage("");
+                  }}
+                  type="button"
+                >
+                  Back
+                </button>
               )}
               <button
                 className="button button-primary"
@@ -657,7 +785,9 @@ export default function AuthForm({
               >
                 {isSubmitting
                   ? "Please wait..."
-                  : (submitLabel ?? (mode === "login" ? "Sign on" : "Send"))}
+                  : requiresMfa
+                    ? "Verify and sign on"
+                    : (submitLabel ?? (mode === "login" ? "Sign on" : "Send"))}
               </button>
             </div>
           </>
@@ -668,6 +798,17 @@ export default function AuthForm({
           </p>
         )}
       </form>
+      {mode === "login" && loginError && (
+        <div
+          aria-atomic="true"
+          aria-live="assertive"
+          className={`auth-toast${isLoginErrorVisible ? " auth-toast-visible" : ""}`}
+          key={loginError.id}
+          role="alert"
+        >
+          {loginError.message}
+        </div>
+      )}
       {mode === "login" ? (
         <div className="auth-switch">
           <span>New to Apex?</span>
@@ -678,6 +819,8 @@ export default function AuthForm({
           <span>
             {mode === "reset"
               ? "Remembered your password?"
+              : mode === "user-id"
+                ? "Remembered your User ID?"
               : "Already have an account?"}
           </span>
           <Link href="/login">Sign in</Link>

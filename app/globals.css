@@ -1067,6 +1067,12 @@ a {
   justify-content: space-between;
 }
 
+.auth-recovery-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .password-row a,
 .auth-switch a,
 .remember-row a {
@@ -1133,6 +1139,41 @@ a {
   line-height: 1.6;
   margin: 0;
   padding: 11px 13px;
+}
+
+.auth-toast {
+  background: #fff0f0;
+  border: 1px solid #f1c5c8;
+  border-radius: 8px;
+  box-shadow: 0 8px 26px rgba(37, 19, 25, 0.18);
+  color: #842e38;
+  font-size: 14px;
+  left: 50%;
+  line-height: 1.5;
+  max-width: min(560px, calc(100vw - 32px));
+  opacity: 0;
+  padding: 14px 18px;
+  pointer-events: none;
+  position: fixed;
+  text-align: center;
+  top: 18px;
+  transform: translate(-50%, -8px);
+  transition:
+    opacity 300ms ease,
+    transform 300ms ease;
+  width: 100%;
+  z-index: 1000;
+}
+
+.auth-toast-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-toast {
+    transition: none;
+  }
 }
 
 .auth-footer {

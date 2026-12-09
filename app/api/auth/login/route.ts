@@ -35,37 +35,43 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const emailValue = body.email;
+  const loginIdValue = body.loginId;
   const password = body.password;
 
   if (
-    typeof emailValue !== "string" ||
+    typeof loginIdValue !== "string" ||
     typeof password !== "string" ||
-    !emailValue.includes("@") ||
-    emailValue.length > 254 ||
+    !/^\d{10}$/.test(loginIdValue.trim()) ||
     password.length === 0 ||
     password.length > 1024
   ) {
     return Response.json(
-      { error: "Enter a valid email address and password." },
+      { error: "Enter your 10-digit User ID and password." },
       { status: 400 },
     );
   }
 
-  const email = emailValue.trim().toLowerCase();
+  const loginId = loginIdValue.trim();
   const metadata = getRequestActivityMetadata(request);
   await prisma.securityEvent.deleteMany({
     where: {
       createdAt: { lt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
     },
   });
-  const authUsers = await prisma.$queryRaw<Array<{ id: string }>>`
-    SELECT id::text AS id
+  const profile = await prisma.user.findUnique({
+    where: { loginId },
+    select: { id: true },
+  });
+  const authUsers = profile
+    ? await prisma.$queryRaw<Array<{ email: string | null }>>`
+    SELECT email
     FROM auth.users
-    WHERE lower(email) = ${email}
+    WHERE id = ${profile.id}::uuid
     LIMIT 1
-  `;
-  const userId = authUsers[0]?.id;
+  `
+    : [];
+  const userId = profile?.id;
+  const email = authUsers[0]?.email?.trim().toLowerCase();
 
   if (userId) {
     const security = await prisma.userSecurity.findUnique({
@@ -87,6 +93,24 @@ export async function POST(request: Request) {
 
       return Response.json({ error: lockedMessage }, { status: 423 });
     }
+  }
+
+  if (!email) {
+    await prisma.securityEvent.create({
+      data: {
+        userId,
+        eventType: SecurityEventType.LOGIN_FAILED,
+        ipAddress: metadata.ipAddress,
+        ipSource: metadata.ipSource,
+        countryCode: metadata.countryCode,
+        summary: "Password sign-in failed for a User ID without a linked email.",
+      },
+    });
+
+    return Response.json(
+      { error: "Sign-in failed. Check your User ID and password and try again." },
+      { status: 401 },
+    );
   }
 
   const supabase = await createSupabaseServerClient();
@@ -180,12 +204,12 @@ export async function POST(request: Request) {
     );
   }
 
-  const profile = await prisma.user.findUnique({
+  const verifiedProfile = await prisma.user.findUnique({
     where: { id: signedInUserId },
     select: { id: true },
   });
 
-  if (!profile) {
+  if (!verifiedProfile) {
     await supabase.auth.signOut();
     return Response.json(
       { error: "This account is not ready for online access." },
@@ -272,6 +296,22 @@ export async function POST(request: Request) {
     }
 
     return Response.json({ error: lockedMessage }, { status: 423 });
+  }
+
+  const { data: assurance, error: assuranceError } =
+    await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+
+  if (assuranceError) {
+    throw new Error("Could not verify the sign-in authentication level.", {
+      cause: assuranceError,
+    });
+  }
+
+  if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
+    return Response.json(
+      { requiresMfa: true },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   await prisma.$transaction(async (transaction) => {

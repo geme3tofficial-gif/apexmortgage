@@ -1,0 +1,19 @@
+const navToggle = document.getElementById('navToggle');
+const sideNav = document.getElementById('sideNav');
+const mainContent = document.getElementById('mainContent');
+
+let isOpen = false;
+
+navToggle.onclick = () => {
+    isOpen = !isOpen;
+
+    if(isOpen){
+        navToggle.innerHTML = `<span class="material-symbols-rounded" translate="no">close</span>`;
+        sideNav.style.left = '0px';
+        document.body.classList.add('overflow-hidden');
+    }else{
+        navToggle.innerHTML = `<span class="material-symbols-rounded" translate="no">menu</span>`;
+        sideNav.style.left = '-100%';
+        document.body.classList.remove('overflow-hidden');
+    }
+}

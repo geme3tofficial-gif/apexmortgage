@@ -8,15 +8,33 @@ export default function AdminLoginForm() {
   const router = useRouter();
   const [message, setMessage] = useState("");
   const [isPending, setIsPending] = useState(false);
+  const [requiresMfa, setRequiresMfa] = useState(false);
 
   async function submitLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsPending(true);
     setMessage("");
 
-    const formData = new FormData(event.currentTarget);
-
     try {
+      if (requiresMfa) {
+        const formData = new FormData(event.currentTarget);
+        const response = await fetch("/api/auth/mfa/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: formData.get("code") }),
+        });
+        const result = (await response.json()) as { error?: string };
+
+        if (!response.ok) {
+          setMessage(result.error ?? "Verification failed. Try again.");
+          return;
+        }
+
+        router.replace("/admin");
+        return;
+      }
+
+      const formData = new FormData(event.currentTarget);
       const response = await fetch("/api/admin/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -25,16 +43,28 @@ export default function AdminLoginForm() {
           password: formData.get("password"),
         }),
       });
+      const result: { error?: string; requiresMfa?: boolean } =
+        response.status === 204
+        ? {}
+        : await response.json() as { error?: string; requiresMfa?: boolean };
 
       if (!response.ok) {
-        const result = (await response.json()) as { error?: string };
         setMessage(result.error ?? "Sign-in failed. Please try again.");
+        return;
+      }
+
+      if (result.requiresMfa) {
+        setRequiresMfa(true);
         return;
       }
 
       router.replace("/admin");
     } catch {
-      setMessage("Sign-in failed. Please try again.");
+      setMessage(
+        requiresMfa
+          ? "Verification failed. Please try again."
+          : "Sign-in failed. Please try again.",
+      );
     } finally {
       setIsPending(false);
     }
@@ -42,26 +72,48 @@ export default function AdminLoginForm() {
 
   return (
     <form className={styles.loginForm} onSubmit={submitLogin}>
-      <label className={styles.loginField}>
-        <span>Email address</span>
-        <input autoComplete="username" name="email" required type="email" />
-      </label>
-      <label className={styles.loginField}>
-        <span>Password</span>
-        <input
-          autoComplete="current-password"
-          name="password"
-          required
-          type="password"
-        />
-      </label>
+      {requiresMfa ? (
+        <label className={styles.loginField}>
+          <span>Authenticator code</span>
+          <input
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            maxLength={8}
+            minLength={6}
+            name="code"
+            pattern="[0-9]{6,8}"
+            required
+            type="text"
+          />
+        </label>
+      ) : (
+        <>
+          <label className={styles.loginField}>
+            <span>Email address</span>
+            <input autoComplete="username" name="email" required type="email" />
+          </label>
+          <label className={styles.loginField}>
+            <span>Password</span>
+            <input
+              autoComplete="current-password"
+              name="password"
+              required
+              type="password"
+            />
+          </label>
+        </>
+      )}
       {message && (
         <p aria-live="polite" className={styles.formError} role="alert">
           {message}
         </p>
       )}
       <button className={styles.primaryButton} disabled={isPending} type="submit">
-        {isPending ? "Signing in..." : "Sign in"}
+        {isPending
+          ? "Please wait..."
+          : requiresMfa
+            ? "Verify and sign in"
+            : "Sign in"}
       </button>
     </form>
   );

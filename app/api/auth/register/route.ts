@@ -150,8 +150,8 @@ export async function POST(request: Request) {
   const registeredUser = data.user;
   const isDemo = process.env.NODE_ENV !== "production";
 
-  await prisma.$transaction(async (transaction) => {
-    await transaction.user.create({
+  const { loginId } = await prisma.$transaction(async (transaction) => {
+    const profile = await transaction.user.create({
       data: {
         id: registeredUser.id,
         firstName,
@@ -166,6 +166,7 @@ export async function POST(request: Request) {
         address,
         zipCode,
       },
+      select: { loginId: true },
     });
 
     await transaction.account.create({
@@ -183,11 +184,13 @@ export async function POST(request: Request) {
         isDemo,
       },
     });
+
+    return profile;
   });
 
   if (data.session) {
     return Response.json(
-      { authenticated: true },
+      { authenticated: true, loginId },
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );
   }
@@ -195,7 +198,8 @@ export async function POST(request: Request) {
   return Response.json(
     {
       authenticated: false,
-      message: "Check your email to confirm your new account before signing in.",
+      loginId,
+      message: `Your User ID is ${loginId}. Save it for sign-in. Check your email to confirm your new account.`,
     },
     { status: 201, headers: { "Cache-Control": "no-store" } },
   );

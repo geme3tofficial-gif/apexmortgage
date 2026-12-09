@@ -1,0 +1,276 @@
+"use client";
+
+import Image from "next/image";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import DashboardModal from "../dashboard-modal";
+import styles from "../dashboard.module.css";
+
+type Factor = { id: string; friendlyName: string; status: string };
+type Enrollment = { factorId: string; qrCode: string; secret: string };
+
+export default function TwoFactorAuthenticationPage() {
+  const router = useRouter();
+  const [factors, setFactors] = useState<Factor[]>([]);
+  const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
+  const [disableTarget, setDisableTarget] = useState<Factor | null>(null);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const loadFactors = useCallback(async () => {
+    const response = await fetch("/api/account/two-factor", { cache: "no-store" });
+    if (response.status === 401) {
+      router.replace("/login");
+      return;
+    }
+    const result = (await response.json()) as {
+      error?: string;
+      factors?: Factor[];
+    };
+    if (!response.ok) throw new Error(result.error ?? "Could not load security settings.");
+    setFactors(result.factors ?? []);
+  }, [router]);
+
+  useEffect(() => {
+    const refresh = () => {
+      loadFactors().catch((loadError: unknown) => {
+        setError(
+          loadError instanceof Error ? loadError.message : "Could not load security settings.",
+        );
+      });
+    };
+    refresh();
+  }, [loadFactors]);
+
+  async function beginEnrollment() {
+    setBusy(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch("/api/account/two-factor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "enroll" }),
+      });
+      const result = (await response.json()) as Enrollment & { error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Could not start authenticator setup.");
+      setEnrollment(result);
+    } catch (actionError) {
+      setError(
+        actionError instanceof Error
+          ? actionError.message
+          : "Could not start authenticator setup.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verifyEnrollment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!enrollment) return;
+    const formData = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
+
+    try {
+      const response = await fetch("/api/account/two-factor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify",
+          factorId: enrollment.factorId,
+          code: formData.get("code"),
+        }),
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Could not verify the code.");
+      setEnrollment(null);
+      setMessage("Authenticator enabled. You will need a code at your next sign-in.");
+      await loadFactors();
+    } catch (actionError) {
+      setError(
+        actionError instanceof Error ? actionError.message : "Could not verify the code.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disableAuthenticator(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!disableTarget) return;
+    const formData = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
+
+    try {
+      const response = await fetch("/api/account/two-factor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "disable",
+          factorId: disableTarget.id,
+          code: formData.get("code"),
+        }),
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Could not disable the authenticator.");
+      setDisableTarget(null);
+      setMessage("Authenticator disabled.");
+      await loadFactors();
+    } catch (actionError) {
+      setError(
+        actionError instanceof Error
+          ? actionError.message
+          : "Could not disable the authenticator.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const verifiedFactors = factors.filter((factor) => factor.status === "verified");
+  const isPendingEnrollment = factors.some((factor) => factor.status === "unverified");
+
+  return (
+    <main className={styles.page}>
+      <header className={styles.pageHeading}>
+        <div>
+          <p className={styles.eyebrow}>Account security</p>
+          <h1>Two-factor authentication</h1>
+          <p>Use an authenticator app as a second step when signing in.</p>
+        </div>
+      </header>
+
+      {error && <p className={styles.alert} role="alert">{error}</p>}
+      {message && <p className={styles.success} role="status">{message}</p>}
+
+      <section className={styles.listPanel}>
+        <div className={styles.listPanelHeader}>
+          <h2>Authenticator app</h2>
+          <span className={styles.pill}>
+            {verifiedFactors.length > 0 ? "Enabled" : "Not enabled"}
+          </span>
+        </div>
+        <p className={styles.modalCopy}>
+          Verification codes are generated by your authenticator app. Apex does not store the shared secret in the application database.
+        </p>
+        {verifiedFactors.length > 0 ? (
+          <div className={styles.factorRow}>
+            {verifiedFactors.map((factor) => (
+              <div key={factor.id}>
+                <strong>{factor.friendlyName}</strong>
+                <small>Verified authenticator</small>
+              </div>
+            ))}
+            <button
+              className={styles.buttonSecondary}
+              onClick={() => setDisableTarget(verifiedFactors[0])}
+              type="button"
+            >
+              Disable
+            </button>
+          </div>
+        ) : (
+          <button
+            className={styles.buttonPrimary}
+            disabled={busy || isPendingEnrollment}
+            onClick={() => void beginEnrollment()}
+            type="button"
+          >
+            {busy ? "Starting..." : "Set up authenticator"}
+          </button>
+        )}
+        {isPendingEnrollment && !enrollment && (
+          <p className={styles.inlineNotice}>
+            An unfinished setup was found. Start setup again to generate a fresh code.
+          </p>
+        )}
+      </section>
+
+      {enrollment && (
+        <DashboardModal
+          onClose={() => setEnrollment(null)}
+          title="Set up your authenticator"
+        >
+          <div className={styles.enrollmentContent}>
+            <p className={styles.modalCopy}>
+              Scan this code with your authenticator app, then enter the six-digit code to confirm setup.
+            </p>
+            <Image
+              alt="Authenticator setup QR code"
+              className={styles.qrCode}
+              height={190}
+              src={`data:image/svg+xml;utf8,${encodeURIComponent(enrollment.qrCode)}`}
+              unoptimized
+              width={190}
+            />
+            <label className={styles.field}>
+              <span>Can’t scan the code? Enter this setup key manually.</span>
+              <input autoComplete="off" readOnly value={enrollment.secret} />
+            </label>
+            <form className={styles.formStack} onSubmit={(event) => void verifyEnrollment(event)}>
+              <label className={styles.field}>
+                <span>Authenticator code</span>
+                <input
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  maxLength={8}
+                  minLength={6}
+                  name="code"
+                  pattern="[0-9]{6,8}"
+                  required
+                />
+              </label>
+              {error && <p className={styles.alert} role="alert">{error}</p>}
+              <button className={styles.buttonPrimary} disabled={busy} type="submit">
+                {busy ? "Verifying..." : "Verify and enable"}
+              </button>
+            </form>
+          </div>
+        </DashboardModal>
+      )}
+
+      {disableTarget && (
+        <DashboardModal
+          onClose={() => setDisableTarget(null)}
+          title="Disable authenticator?"
+        >
+          <form className={styles.formStack} onSubmit={(event) => void disableAuthenticator(event)}>
+            <p className={styles.modalCopy}>
+              Enter a current authenticator code to confirm. Two-factor protection will be removed from this account.
+            </p>
+            <label className={styles.field}>
+              <span>Authenticator code</span>
+              <input
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                maxLength={8}
+                minLength={6}
+                name="code"
+                pattern="[0-9]{6,8}"
+                required
+              />
+            </label>
+            {error && <p className={styles.alert} role="alert">{error}</p>}
+            <div className={styles.modalActions}>
+              <button
+                className={styles.buttonSecondary}
+                onClick={() => setDisableTarget(null)}
+                type="button"
+              >
+                Cancel
+              </button>
+              <button className={styles.buttonPrimary} disabled={busy} type="submit">
+                {busy ? "Disabling..." : "Disable"}
+              </button>
+            </div>
+          </form>
+        </DashboardModal>
+      )}
+    </main>
+  );
+}

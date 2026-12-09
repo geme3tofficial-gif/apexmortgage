@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   AccountStatus,
+  ExternalTransferRail,
+  ExternalTransferStatus,
   LedgerEntryDirection,
   LedgerTransactionType,
   Prisma,
@@ -10,6 +12,11 @@ import { prisma } from "@/lib/prisma";
 import { isDemoModeEnabled } from "@/lib/security/demo-mode";
 
 const maximumDemoAmount = new Prisma.Decimal("10000.00");
+const externalTransferRails: Record<string, ExternalTransferRail> = {
+  ach: ExternalTransferRail.ACH,
+  wire: ExternalTransferRail.WIRE,
+  swift: ExternalTransferRail.SWIFT,
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -25,6 +32,122 @@ function parseAmount(value: unknown): Prisma.Decimal | null {
 
   const amount = new Prisma.Decimal(value);
   return amount.gt(0) && amount.lte(maximumDemoAmount) ? amount : null;
+}
+
+async function createExternalDemoTransfer(
+  userId: string,
+  body: Record<string, unknown>,
+) {
+  const sourceAccountId = body.sourceAccountId;
+  const recipientId = body.recipientId;
+  const amount = parseAmount(body.amount);
+  const railValue = typeof body.rail === "string" ? body.rail.toLowerCase() : "";
+  const rail = externalTransferRails[railValue];
+  const description =
+    typeof body.description === "string" ? body.description.trim() : "";
+
+  if (
+    typeof sourceAccountId !== "string" ||
+    typeof recipientId !== "string" ||
+    !amount ||
+    !rail ||
+    description.length > 255
+  ) {
+    return Response.json(
+      { error: "Provide a recipient, source account, transfer method, and valid amount." },
+      { status: 400 },
+    );
+  }
+
+  const result = await prisma.$transaction(async (transaction) => {
+    const [source, recipient] = await Promise.all([
+      transaction.account.findFirst({
+        where: {
+          id: sourceAccountId,
+          userId,
+          isDemo: true,
+          status: AccountStatus.ACTIVE,
+          transferAccess: true,
+        },
+        select: { id: true, currency: true, balance: true },
+      }),
+      transaction.recipient.findFirst({
+        where: { id: recipientId, userId, isActive: true },
+        select: { id: true },
+      }),
+    ]);
+
+    if (!source || !recipient) {
+      return { error: "The source account or recipient is unavailable." };
+    }
+
+    if (source.balance.lt(amount)) {
+      return { error: "The source account has insufficient demo funds." };
+    }
+
+    const sourceBalance = source.balance.sub(amount);
+    const debit = await transaction.account.updateMany({
+      where: {
+        id: source.id,
+        userId,
+        balance: source.balance,
+        status: AccountStatus.ACTIVE,
+        transferAccess: true,
+      },
+      data: { balance: sourceBalance },
+    });
+
+    if (debit.count !== 1) {
+      throw new Error("The source account changed during transfer. Refresh and retry.");
+    }
+
+    const ledgerTransaction = await transaction.ledgerTransaction.create({
+      data: {
+        id: randomUUID(),
+        type: LedgerTransactionType.DEMO_EXTERNAL_TRANSFER,
+        initiatedByUserId: userId,
+        reason: description || `Simulated ${railValue.toUpperCase()} transfer.`,
+        entries: {
+          create: {
+            accountId: source.id,
+            direction: LedgerEntryDirection.DEBIT,
+            amount,
+          },
+        },
+      },
+      select: { id: true },
+    });
+
+    const transfer = await transaction.externalTransfer.create({
+      data: {
+        userId,
+        accountId: source.id,
+        recipientId: recipient.id,
+        ledgerTransactionId: ledgerTransaction.id,
+        rail,
+        amount,
+        currency: source.currency,
+        description: description || `Simulated ${railValue.toUpperCase()} transfer.`,
+        status: ExternalTransferStatus.SIMULATED,
+      },
+      select: { id: true, status: true },
+    });
+
+    return {
+      transferId: transfer.id,
+      status: transfer.status,
+      sourceBalance: sourceBalance.toString(),
+    };
+  });
+
+  if ("error" in result) {
+    return Response.json({ error: result.error }, { status: 400 });
+  }
+
+  return Response.json(result, {
+    status: 201,
+    headers: { "Cache-Control": "no-store" },
+  });
 }
 
 export async function POST(request: Request) {
@@ -59,6 +182,10 @@ export async function POST(request: Request) {
 
   if (!isRecord(body)) {
     return Response.json({ error: "Invalid transfer details." }, { status: 400 });
+  }
+
+  if (body.transferType === "external") {
+    return createExternalDemoTransfer(userId, body);
   }
 
   const sourceAccountId = body.sourceAccountId;

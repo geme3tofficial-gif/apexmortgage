@@ -9,10 +9,16 @@ export async function GET() {
     return Response.json({ error: "Sign in is required." }, { status: 401 });
   }
 
-  const [user, security, transactions] = await prisma.$transaction([
+  const firstMonth = new Date();
+  firstMonth.setUTCDate(1);
+  firstMonth.setUTCHours(0, 0, 0, 0);
+  firstMonth.setUTCMonth(firstMonth.getUTCMonth() - 5);
+
+  const [user, security, transactions, spendingRows] = await prisma.$transaction([
     prisma.user.findUnique({
       where: { id: userId },
       select: {
+        loginId: true,
         firstName: true,
         lastName: true,
         accounts: {
@@ -56,6 +62,18 @@ export async function GET() {
         },
       },
     }),
+    prisma.$queryRaw<Array<{ month: Date; currency: string; amount: string }>>`
+      SELECT date_trunc('month', entries.created_at) AS month,
+             accounts.currency AS currency,
+             SUM(entries.amount)::text AS amount
+      FROM ledger_entries AS entries
+      INNER JOIN accounts ON accounts.id = entries.account_id
+      WHERE accounts.user_id = ${userId}::uuid
+        AND entries.direction = 'DEBIT'
+        AND entries.created_at >= ${firstMonth}
+      GROUP BY date_trunc('month', entries.created_at), accounts.currency
+      ORDER BY month ASC
+    `,
   ]);
 
   if (!user) {
@@ -67,7 +85,11 @@ export async function GET() {
 
   return Response.json(
     {
-      user,
+      user: {
+        loginId: user.loginId,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      },
       security: {
         locked: Boolean(security?.lockedAt),
         lockReason: security?.lockReason ?? null,
@@ -108,6 +130,11 @@ export async function GET() {
           currency: entry.account.currency,
           accountNumberLastFour: entry.account.accountNumber.slice(-4),
         })),
+      })),
+      spendingByMonth: spendingRows.map((row) => ({
+        month: row.month.toISOString(),
+        currency: row.currency.trim(),
+        amount: row.amount,
       })),
     },
     { headers: { "Cache-Control": "no-store" } },

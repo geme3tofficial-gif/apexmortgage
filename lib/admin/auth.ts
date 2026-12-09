@@ -14,7 +14,18 @@ export async function getAuthenticatedUserId(): Promise<string | null> {
     return null;
   }
 
-  return userId;
+  const { data: assurance, error: assuranceError } =
+    await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+
+  if (assuranceError) {
+    throw new Error("Could not verify the session's authentication level.", {
+      cause: assuranceError,
+    });
+  }
+
+  return assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2"
+    ? null
+    : userId;
 }
 
 export function isSameOriginRequest(request: Request): boolean {

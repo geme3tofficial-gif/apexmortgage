@@ -1,0 +1,193 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import styles from "../dashboard.module.css";
+
+type Transaction = {
+  id: string;
+  type: string;
+  reason: string;
+  createdAt: string;
+  entries: Array<{
+    direction: "CREDIT" | "DEBIT";
+    amount: string;
+    currency: string;
+    accountNumberLastFour: string;
+  }>;
+};
+
+export default function TransactionsPage() {
+  const router = useRouter();
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [search, setSearch] = useState("");
+  const [direction, setDirection] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams();
+      if (search.trim()) params.set("search", search.trim());
+      if (direction) params.set("direction", direction);
+
+      fetch(`/api/account/transactions?${params.toString()}`, { cache: "no-store" })
+        .then(async (response) => {
+          if (response.status === 401) {
+            router.replace("/login");
+            return null;
+          }
+          const result = (await response.json()) as {
+            error?: string;
+            transactions?: Transaction[];
+          };
+          if (!response.ok) throw new Error(result.error ?? "Could not load transactions.");
+          return result.transactions ?? [];
+        })
+        .then((result) => {
+          if (active && result) {
+            setTransactions(result);
+            setError("");
+            setLoading(false);
+          }
+        })
+        .catch((loadError: unknown) => {
+          if (!active) return;
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Could not load transactions. Try again.",
+          );
+          setLoading(false);
+        });
+    }, search ? 180 : 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [direction, router, search]);
+
+  function exportTransactions() {
+    const rows = [
+      ["Date", "Type", "Description", "Direction", "Amount", "Currency", "Account ending"],
+      ...transactions.flatMap((transaction) =>
+        transaction.entries.map((entry) => [
+          transaction.createdAt,
+          transaction.type,
+          transaction.reason,
+          entry.direction,
+          entry.amount,
+          entry.currency,
+          entry.accountNumberLastFour,
+        ]),
+      ),
+    ];
+    const csv = rows
+      .map((row) =>
+        row
+          .map((value) => {
+            const safeValue = /^[=+\-@]/.test(value) ? `'${value}` : value;
+            return `"${safeValue.replaceAll('"', '""')}"`;
+          })
+          .join(","),
+      )
+      .join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "apex-transactions.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <main className={styles.page}>
+      <header className={styles.pageHeading}>
+        <div>
+          <p className={styles.eyebrow}>Account history</p>
+          <h1>Transactions</h1>
+          <p>Search and export ledger activity for your accounts.</p>
+        </div>
+        <button
+          className={styles.buttonSecondary}
+          disabled={transactions.length === 0}
+          onClick={exportTransactions}
+          type="button"
+        >
+          Export CSV
+        </button>
+      </header>
+
+      <div className={styles.filterBar}>
+        <input
+          aria-label="Search transaction descriptions"
+          onChange={(event) => {
+            setLoading(true);
+            setSearch(event.target.value);
+          }}
+          placeholder="Search transactions"
+          type="search"
+          value={search}
+        />
+        <select
+          aria-label="Filter by transaction direction"
+          onChange={(event) => {
+            setLoading(true);
+            setDirection(event.target.value);
+          }}
+          value={direction}
+        >
+          <option value="">All activity</option>
+          <option value="credit">Credits</option>
+          <option value="debit">Debits</option>
+        </select>
+      </div>
+
+      <section aria-label="Transaction list" className={styles.listPanel}>
+        {error && <p className={styles.alert} role="alert">{error}</p>}
+        {loading ? (
+          <p className={styles.emptyState}>Loading transactions...</p>
+        ) : transactions.length === 0 ? (
+          <p className={styles.emptyState}>No transactions match these filters.</p>
+        ) : (
+          <div className={styles.dataList}>
+            {transactions.map((transaction) => (
+              <article className={styles.dataRow} key={transaction.id}>
+                <div>
+                  <strong>{transaction.type.replaceAll("_", " ").toLowerCase()}</strong>
+                  <small>{transaction.reason}</small>
+                </div>
+                <div>
+                  {transaction.entries.map((entry, index) => (
+                    <small key={`${transaction.id}-${index}`}>
+                      <span className={styles.pill}>{entry.direction.toLowerCase()}</span>{" "}
+                      {entry.currency}{" "}
+                      {Number(entry.amount).toLocaleString("en-US", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}{" "}
+                      · account ending {entry.accountNumberLastFour}
+                    </small>
+                  ))}
+                </div>
+                <time dateTime={transaction.createdAt}>{formatDate(transaction.createdAt)}</time>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      <p className={styles.disclaimer}>
+        Only the latest 100 matching ledger transactions are shown.
+      </p>
+    </main>
+  );
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}

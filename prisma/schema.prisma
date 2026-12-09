@@ -42,22 +42,31 @@ enum AdminAuditAction {
 }
 
 enum SecurityEventType {
-  LOGIN_SUCCEEDED       @map("login_succeeded")
-  LOGIN_FAILED          @map("login_failed")
-  LOGIN_LOCKED          @map("login_locked")
-  COUNTRY_CHANGE_FROZEN @map("country_change_frozen")
-  ADMIN_UNLOCKED        @map("admin_unlocked")
+  LOGIN_SUCCEEDED            @map("login_succeeded")
+  LOGIN_FAILED               @map("login_failed")
+  LOGIN_LOCKED               @map("login_locked")
+  COUNTRY_CHANGE_FROZEN      @map("country_change_frozen")
+  ADMIN_UNLOCKED             @map("admin_unlocked")
+  USER_ID_REMINDER_REQUESTED @map("user_id_reminder_requested")
 
   @@map("security_event_type")
 }
 
 enum LedgerTransactionType {
-  DEMO_OPENING_BALANCE @map("demo_opening_balance")
-  DEMO_FUNDING         @map("demo_funding")
-  DEMO_TRANSFER        @map("demo_transfer")
-  ADMIN_ADJUSTMENT     @map("admin_adjustment")
+  DEMO_OPENING_BALANCE   @map("demo_opening_balance")
+  DEMO_FUNDING           @map("demo_funding")
+  DEMO_TRANSFER          @map("demo_transfer")
+  DEMO_EXTERNAL_TRANSFER @map("demo_external_transfer")
+  ADMIN_ADJUSTMENT       @map("admin_adjustment")
 
   @@map("ledger_transaction_type")
+}
+
+enum DemoFundingMethod {
+  BANK_ACCOUNT   @map("bank_account")
+  CRYPTOCURRENCY @map("cryptocurrency")
+
+  @@map("demo_funding_method")
 }
 
 enum LedgerEntryDirection {
@@ -65,6 +74,86 @@ enum LedgerEntryDirection {
   DEBIT
 
   @@map("ledger_entry_direction")
+}
+
+enum RecipientAccountType {
+  CHECKING @map("checking")
+  SAVINGS  @map("savings")
+  CURRENT  @map("current")
+
+  @@map("recipient_account_type")
+}
+
+enum ExternalTransferRail {
+  ACH   @map("ach")
+  WIRE  @map("wire")
+  SWIFT @map("swift")
+
+  @@map("external_transfer_rail")
+}
+
+enum ExternalTransferStatus {
+  SIMULATED @map("simulated")
+
+  @@map("external_transfer_status")
+}
+
+enum CardType {
+  CREDIT @map("credit")
+  DEBIT  @map("debit")
+
+  @@map("card_type")
+}
+
+enum CardProductCode {
+  EVERYDAY @map("everyday")
+  REWARDS  @map("rewards")
+  TRAVEL   @map("travel")
+
+  @@map("card_product_code")
+}
+
+enum CardRequestStatus {
+  PENDING  @map("pending")
+  APPROVED @map("approved")
+  DECLINED @map("declined")
+
+  @@map("card_request_status")
+}
+
+enum LoanType {
+  PERSONAL @map("personal")
+  BUSINESS @map("business")
+
+  @@map("loan_type")
+}
+
+enum LoanApplicationStatus {
+  SUBMITTED @map("submitted")
+  IN_REVIEW @map("in_review")
+  APPROVED  @map("approved")
+  DECLINED  @map("declined")
+
+  @@map("loan_application_status")
+}
+
+enum SupportTicketCategory {
+  ACCOUNT   @map("account")
+  TRANSFERS @map("transfers")
+  CARDS     @map("cards")
+  LOANS     @map("loans")
+  SECURITY  @map("security")
+  OTHER     @map("other")
+
+  @@map("support_ticket_category")
+}
+
+enum SupportTicketStatus {
+  OPEN        @map("open")
+  IN_PROGRESS @map("in_progress")
+  RESOLVED    @map("resolved")
+
+  @@map("support_ticket_status")
 }
 
 enum AdminAdjustmentEmailStatus {
@@ -78,6 +167,7 @@ enum AdminAdjustmentEmailStatus {
 
 model User {
   id                      String                        @id @db.Uuid
+  loginId                 String                        @unique @default(dbgenerated("public.generate_user_login_id()")) @map("login_id") @db.VarChar(10)
   firstName               String                        @map("first_name") @db.VarChar(100)
   lastName                String                        @map("last_name") @db.VarChar(100)
   countryCode             String?                       @map("country_code") @db.VarChar(8)
@@ -95,6 +185,11 @@ model User {
   accounts                Account[]
   adminAuditLogs          AdminAuditLog[]
   adjustmentNotifications AdminAdjustmentNotification[]
+  recipients              Recipient[]
+  externalTransfers       ExternalTransfer[]
+  cardRequests            CardRequest[]
+  loanApplications        LoanApplication[]
+  supportTickets          SupportTicket[]
 
   @@map("users")
 }
@@ -132,6 +227,7 @@ model Account {
   adminAuditLogs           AdminAuditLog[]
   ledgerEntries            LedgerEntry[]
   adjustmentNotifications  AdminAdjustmentNotification[]
+  externalTransfers        ExternalTransfer[]
 
   @@index([userId])
   @@map("accounts")
@@ -181,6 +277,7 @@ model SecurityEvent {
 
   @@index([userId, createdAt])
   @@index([eventType, createdAt])
+  @@index([ipAddress, eventType, createdAt])
   @@map("security_events")
 }
 
@@ -191,8 +288,10 @@ model LedgerTransaction {
   adminActorUserId       String?                      @map("admin_actor_user_id") @db.Uuid
   reason                 String                       @db.VarChar(500)
   createdAt              DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  fundingMethod          DemoFundingMethod?           @map("funding_method")
   entries                LedgerEntry[]
   adjustmentNotification AdminAdjustmentNotification?
+  externalTransfer       ExternalTransfer?
 
   @@index([initiatedByUserId, createdAt])
   @@index([adminActorUserId, createdAt])
@@ -242,4 +341,93 @@ model AdminAdjustmentNotification {
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@map("admin_adjustment_notifications")
+}
+
+model Recipient {
+  id                    String               @id @default(uuid()) @db.Uuid
+  userId                String               @map("user_id") @db.Uuid
+  accountHolderName     String               @map("account_holder_name") @db.VarChar(150)
+  country               String               @db.VarChar(100)
+  routingNumberLastFour String               @map("routing_number_last_four") @db.Char(4)
+  accountNumberLastFour String               @map("account_number_last_four") @db.Char(4)
+  accountType           RecipientAccountType @map("account_type")
+  isActive              Boolean              @default(true) @map("is_active")
+  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  user                  User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  externalTransfers     ExternalTransfer[]
+
+  @@index([userId, isActive, createdAt])
+  @@map("recipients")
+}
+
+model ExternalTransfer {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  userId              String                 @map("user_id") @db.Uuid
+  accountId           String                 @map("account_id") @db.Uuid
+  recipientId         String                 @map("recipient_id") @db.Uuid
+  ledgerTransactionId String                 @unique @map("ledger_transaction_id") @db.Uuid
+  rail                ExternalTransferRail
+  amount              Decimal                @db.Decimal(19, 2)
+  currency            String                 @db.Char(3)
+  description         String                 @db.VarChar(255)
+  status              ExternalTransferStatus @default(SIMULATED)
+  createdAt           DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  user                User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  account             Account                @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  recipient           Recipient              @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+  ledgerTransaction   LedgerTransaction      @relation(fields: [ledgerTransactionId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([accountId, createdAt])
+  @@map("external_transfers")
+}
+
+model CardRequest {
+  id          String            @id @default(uuid()) @db.Uuid
+  userId      String            @map("user_id") @db.Uuid
+  cardType    CardType          @map("card_type")
+  productCode CardProductCode   @map("product_code")
+  status      CardRequestStatus @default(PENDING)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  user        User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@map("card_requests")
+}
+
+model LoanApplication {
+  id                 String                @id @default(uuid()) @db.Uuid
+  userId             String                @map("user_id") @db.Uuid
+  loanType           LoanType              @map("loan_type")
+  fullName           String                @map("full_name") @db.VarChar(200)
+  dateOfBirth        DateTime              @map("date_of_birth") @db.Date
+  gender             String                @db.VarChar(32)
+  countryCode        String                @map("country_code") @db.VarChar(8)
+  phoneNumber        String                @map("phone_number") @db.VarChar(32)
+  email              String                @db.VarChar(254)
+  residentialAddress String                @map("residential_address") @db.VarChar(255)
+  maritalStatus      String                @map("marital_status") @db.VarChar(32)
+  status             LoanApplicationStatus @default(SUBMITTED)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  user               User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@map("loan_applications")
+}
+
+model SupportTicket {
+  id          String                @id @default(uuid()) @db.Uuid
+  userId      String                @map("user_id") @db.Uuid
+  email       String                @db.VarChar(254)
+  subject     String                @db.VarChar(160)
+  category    SupportTicketCategory
+  description String                @db.VarChar(4000)
+  status      SupportTicketStatus   @default(OPEN)
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("support_tickets")
 }

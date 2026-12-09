@@ -1,15 +1,10 @@
 import "server-only";
 
 import { AdminAdjustmentEmailStatus } from "@/generated/prisma/client";
+import { getResendClient } from "@/lib/email/resend";
 import { prisma } from "@/lib/prisma";
-import { Resend } from "resend";
 
-export function isResendConfigured(): boolean {
-  return Boolean(
-    process.env.RESEND_API_KEY?.trim() &&
-      process.env.RESEND_FROM_EMAIL?.trim(),
-  );
-}
+export { isResendConfigured } from "@/lib/email/resend";
 
 export async function sendAdminAdjustmentNotification(
   notificationId: string,
@@ -30,7 +25,9 @@ export async function sendAdminAdjustmentNotification(
     return { status: AdminAdjustmentEmailStatus.SENT };
   }
 
-  if (!isResendConfigured()) {
+  const emailClient = getResendClient();
+
+  if (!emailClient) {
     const error = "Resend is not configured. Set RESEND_API_KEY and RESEND_FROM_EMAIL.";
     await prisma.adminAdjustmentNotification.update({
       where: { id: notificationId },
@@ -40,13 +37,6 @@ export async function sendAdminAdjustmentNotification(
       },
     });
     return { status: AdminAdjustmentEmailStatus.FAILED, error };
-  }
-
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.RESEND_FROM_EMAIL?.trim();
-
-  if (!apiKey || !from) {
-    throw new Error("Resend configuration changed during notification delivery.");
   }
 
   const staleSendingCutoff = new Date(Date.now() - 10 * 60 * 1000);
@@ -85,7 +75,7 @@ export async function sendAdminAdjustmentNotification(
   const details = await prisma.adminAdjustmentNotification.findUniqueOrThrow({
     where: { id: notificationId },
   });
-  const resend = new Resend(apiKey);
+  const { client: resend, from } = emailClient;
   let providerError: string | null = null;
 
   try {

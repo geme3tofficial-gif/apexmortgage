@@ -7,9 +7,9 @@ export const metadata: Metadata = { title: "Sign in" };
 export default function LoginPage() {
   return (
     <AuthShell
-      description="Not registered for online mortgage services? Create an account to get started."
+      description="Sign in with your 10-digit User ID and password. Not registered? Create an account to get started."
       eyebrow="Apex Online Financing"
-      title="Sign on using your email address"
+      title="Sign on using your User ID"
     >
       <AuthForm mode="login" />
     </AuthShell>

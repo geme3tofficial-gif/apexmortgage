@@ -1,10 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { Prisma, LedgerEntryDirection, LedgerTransactionType, AccountStatus } from "@/generated/prisma/client";
+import {
+  AccountStatus,
+  DemoFundingMethod,
+  LedgerEntryDirection,
+  LedgerTransactionType,
+  Prisma,
+} from "@/generated/prisma/client";
 import { getAuthenticatedUserId, isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
 import { isDemoModeEnabled } from "@/lib/security/demo-mode";
 
 const maximumDemoAmount = new Prisma.Decimal("10000.00");
+const fundingMethods: Record<string, DemoFundingMethod> = {
+  bank_account: DemoFundingMethod.BANK_ACCOUNT,
+  cryptocurrency: DemoFundingMethod.CRYPTOCURRENCY,
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -57,12 +67,19 @@ export async function POST(request: Request) {
   }
 
   const amount = parseAmount(body.amount);
+  const methodValue =
+    typeof body.method === "string" ? body.method.toLowerCase() : null;
+  const fundingMethod = methodValue ? fundingMethods[methodValue] : null;
 
   if (!amount) {
     return Response.json(
       { error: "Enter an amount between 0.01 and 10000.00." },
       { status: 400 },
     );
+  }
+
+  if (methodValue && !fundingMethod) {
+    return Response.json({ error: "Choose a supported demo funding method." }, { status: 400 });
   }
 
   const result = await prisma.$transaction(async (transaction) => {
@@ -99,8 +116,11 @@ export async function POST(request: Request) {
       data: {
         id: randomUUID(),
         type: LedgerTransactionType.DEMO_FUNDING,
+        ...(fundingMethod ? { fundingMethod } : {}),
         initiatedByUserId: userId,
-        reason: "Simulated development funding.",
+        reason: fundingMethod
+          ? `Simulated development ${methodValue === "cryptocurrency" ? "cryptocurrency" : "bank-account"} funding.`
+          : "Simulated development funding.",
         entries: {
           create: {
             accountId: account.id,

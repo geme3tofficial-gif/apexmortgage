@@ -1,4 +1,4 @@
-import { getAuthenticatedUserId, isSameOriginRequest } from "@/lib/admin/auth";
+import { isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   }
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.signInWithPassword({
+  const { data: signInData, error } = await supabase.auth.signInWithPassword({
     email: email.trim(),
     password,
   });
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const userId = await getAuthenticatedUserId();
+  const userId = signInData.user?.id;
   const adminRole = userId
     ? await prisma.adminRole.findUnique({
         where: { userId },
@@ -77,6 +77,22 @@ export async function POST(request: Request) {
     return Response.json(
       { error: invalidCredentialsMessage },
       { status: 401 },
+    );
+  }
+
+  const { data: assurance, error: assuranceError } =
+    await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+
+  if (assuranceError) {
+    throw new Error("Could not verify the sign-in authentication level.", {
+      cause: assuranceError,
+    });
+  }
+
+  if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
+    return Response.json(
+      { requiresMfa: true },
+      { headers: { "Cache-Control": "no-store" } },
     );
   }
 

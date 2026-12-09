@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<!-- saved from url=(0041)https://cibamortgage.com/account/support/ -->
+<html lang="en"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex,nofollow">
+    <link rel="apple-touch-icon" sizes="180x180" href="https://cibamortgage.com/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="https://cibamortgage.com/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="https://cibamortgage.com/favicon-16x16.png">
+    <link rel="manifest" href="https://cibamortgage.com/site.webmanifest">
+    <link rel="stylesheet" href="./CIBA - Support modal 2_files/css2">
+    <link rel="stylesheet" href="./CIBA - Support modal 2_files/style.css">
+    <link rel="stylesheet" href="./CIBA - Support modal 2_files/iziToast.min.css" integrity="sha512-O03ntXoVqaGUTAeAmvQ2YSzkCvclZEcPQu1eqloPaHfJ5RuNGiS4l+3duaidD801P50J28EHyonCV06CUlTSag==" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <title>CIBA - Support</title>
+    <style>
+        @font-face {
+            font-display: swap;
+            font-family: "NeueMontreal";
+            font-style: normal;
+            font-weight: 400;
+            src: url(/assets/font/NeueMontreal-Medium.otf) format("opentype")
+        }
+
+        @font-face {
+            font-display: swap;
+            font-family: "Whitney";
+            font-style: normal;
+            font-weight: 400;
+            src: url(/assets/font/whitneybook.otf) format("opentype")
+        }
+
+        .neue-montreal {
+            font-family: "NeueMontreal", sans-serif;
+            font-optical-sizing: auto;
+        }
+
+        body{
+            font-family: 'Whitney', sans-serif;
+            font-optical-sizing: auto;
+        }
+
+        .answer-container {
+            max-height: 0;
+            opacity: 0;
+        }
+
+        .answer-container.expanded {
+            max-height: 500px;
+            opacity: 1;
+        }
+
+        .transition-all {
+            transition: max-height 0.5s ease-in-out, opacity 0.5s ease-in-out;
+        }
+    </style>
+    <script src="./CIBA - Support modal 2_files/vue.global.prod.js.download"></script>
+    <script src="./CIBA - Support modal 2_files/axios.min.js.download"></script>
+    <script src="./CIBA - Support modal 2_files/iziToast.min.js.download" integrity="sha512-Zq9o+E00xhhR/7vJ49mxFNJ0KQw1E1TMWkPTxrWcnpfEFDEXgUiwJHIKit93EW/XxE31HSI5GEOW06G6BF1AtA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<style class="gtranslate_css"></style></head>
+<body>
+    <div id="app" data-v-app=""><div class="py-2 sticky top-0 z-10 w-full bg-white border-b border-gray-200"><div class="px-2 md:px-4 flex items-center justify-between"><div class="flex items-center gap-x-5"><button id="navToggle" type="button" class="flex items-center text-deep-red lg:hidden"><span class="material-symbols-rounded" translate="no">menu</span></button><a href="https://cibamortgage.com/"><img src="./CIBA - Support modal 2_files/cibamortgage-logo.png" alt="CIBA" class="w-36"></a></div><div><img src="./CIBA - Support modal 2_files/1776199809571.jpg" loading="eager" width="32" class="w-8 object-cover object-center aspect-square rounded-full" id="userImage"></div></div></div><div id="sideNav" class="pt-8 pb-40 w-80 h-full bg-white border-r border-gray-200 fixed z-10 -left-full lg:left-0 transition-all duration-300 ease-in-out overflow-y-auto"><nav class="space-y-3"><div><h3 class="p-4 text-sm text-gray-900 font-bold uppercase">My Account</h3><ul><li><div class="gtranslate_wrapper p-4 gt_container--wz96ug"><!-- GTranslate: https://gtranslate.com --><select class="gt_selector notranslate" aria-label="Select Language"><option value="">Select Language</option><option value="en|af" data-gt-href="#">Afrikaans</option><option value="en|sq" data-gt-href="#">Albanian</option><option value="en|am" data-gt-href="#">Amharic</option><option value="en|ar" data-gt-href="#">Arabic</option><option value="en|hy" data-gt-href="#">Armenian</option><option value="en|az" data-gt-href="#">Azerbaijani</option><option value="en|eu" data-gt-href="#">Basque</option><option value="en|be" data-gt-href="#">Belarusian</option><option value="en|bn" data-gt-href="#">Bengali</option><option value="en|bs" data-gt-href="#">Bosnian</option><option value="en|bg" data-gt-href="#">Bulgarian</option><option value="en|ca" data-gt-href="#">Catalan</option><option value="en|ceb" data-gt-href="#">Cebuano</option><option value="en|ny" data-gt-href="#">Chichewa</option><option value="en|zh-CN" data-gt-href="#">Chinese (Simplified)</option><option value="en|zh-TW" data-gt-href="#">Chinese (Traditional)</option><option value="en|co" data-gt-href="#">Corsican</option><option value="en|hr" data-gt-href="#">Croatian</option><option value="en|cs" data-gt-href="#">Czech</option><option value="en|da" data-gt-href="#">Danish</option><option value="en|nl" data-gt-href="#">Dutch</option><option value="en|en" data-gt-href="#" selected="">English</option><option value="en|eo" data-gt-href="#">Esperanto</option><option value="en|et" data-gt-href="#">Estonian</option><option value="en|tl" data-gt-href="#">Filipino</option><option value="en|fi" data-gt-href="#">Finnish</option><option value="en|fr" data-gt-href="#">French</option><option value="en|fy" data-gt-href="#">Frisian</option><option value="en|gl" data-gt-href="#">Galician</option><option value="en|ka" data-gt-href="#">Georgian</option><option value="en|de" data-gt-href="#">German</option><option value="en|el" data-gt-href="#">Greek</option><option value="en|gu" data-gt-href="#">Gujarati</option><option value="en|ht" data-gt-href="#">Haitian Creole</option><option value="en|ha" data-gt-href="#">Hausa</option><option value="en|haw" data-gt-href="#">Hawaiian</option><option value="en|iw" data-gt-href="#">Hebrew</option><option value="en|hi" data-gt-href="#">Hindi</option><option value="en|hmn" data-gt-href="#">Hmong</option><option value="en|hu" data-gt-href="#">Hungarian</option><option value="en|is" data-gt-href="#">Icelandic</option><option value="en|ig" data-gt-href="#">Igbo</option><option value="en|id" data-gt-href="#">Indonesian</option><option value="en|ga" data-gt-href="#">Irish</option><option value="en|it" data-gt-href="#">Italian</option><option value="en|ja" data-gt-href="#">Japanese</option><option value="en|jw" data-gt-href="#">Javanese</option><option value="en|kn" data-gt-href="#">Kannada</option><option value="en|kk" data-gt-href="#">Kazakh</option><option value="en|km" data-gt-href="#">Khmer</option><option value="en|ko" data-gt-href="#">Korean</option><option value="en|ku" data-gt-href="#">Kurdish (Kurmanji)</option><option value="en|ky" data-gt-href="#">Kyrgyz</option><option value="en|lo" data-gt-href="#">Lao</option><option value="en|la" data-gt-href="#">Latin</option><option value="en|lv" data-gt-href="#">Latvian</option><option value="en|lt" data-gt-href="#">Lithuanian</option><option value="en|lb" data-gt-href="#">Luxembourgish</option><option value="en|mk" data-gt-href="#">Macedonian</option><option value="en|mg" data-gt-href="#">Malagasy</option><option value="en|ms" data-gt-href="#">Malay</option><option value="en|ml" data-gt-href="#">Malayalam</option><option value="en|mt" data-gt-href="#">Maltese</option><option value="en|mi" data-gt-href="#">Maori</option><option value="en|mr" data-gt-href="#">Marathi</option><option value="en|mn" data-gt-href="#">Mongolian</option><option value="en|my" data-gt-href="#">Myanmar (Burmese)</option><option value="en|ne" data-gt-href="#">Nepali</option><option value="en|no" data-gt-href="#">Norwegian</option><option value="en|ps" data-gt-href="#">Pashto</option><option value="en|fa" data-gt-href="#">Persian</option><option value="en|pl" data-gt-href="#">Polish</option><option value="en|pt" data-gt-href="#">Portuguese</option><option value="en|pa" data-gt-href="#">Punjabi</option><option value="en|ro" data-gt-href="#">Romanian</option><option value="en|ru" data-gt-href="#">Russian</option><option value="en|sm" data-gt-href="#">Samoan</option><option value="en|gd" data-gt-href="#">Scottish Gaelic</option><option value="en|sr" data-gt-href="#">Serbian</option><option value="en|st" data-gt-href="#">Sesotho</option><option value="en|sn" data-gt-href="#">Shona</option><option value="en|sd" data-gt-href="#">Sindhi</option><option value="en|si" data-gt-href="#">Sinhala</option><option value="en|sk" data-gt-href="#">Slovak</option><option value="en|sl" data-gt-href="#">Slovenian</option><option value="en|so" data-gt-href="#">Somali</option><option value="en|es" data-gt-href="#">Spanish</option><option value="en|su" data-gt-href="#">Sundanese</option><option value="en|sw" data-gt-href="#">Swahili</option><option value="en|sv" data-gt-href="#">Swedish</option><option value="en|tg" data-gt-href="#">Tajik</option><option value="en|ta" data-gt-href="#">Tamil</option><option value="en|te" data-gt-href="#">Telugu</option><option value="en|th" data-gt-href="#">Thai</option><option value="en|tr" data-gt-href="#">Turkish</option><option value="en|uk" data-gt-href="#">Ukrainian</option><option value="en|ur" data-gt-href="#">Urdu</option><option value="en|uz" data-gt-href="#">Uzbek</option><option value="en|vi" data-gt-href="#">Vietnamese</option><option value="en|cy" data-gt-href="#">Welsh</option><option value="en|xh" data-gt-href="#">Xhosa</option><option value="en|yi" data-gt-href="#">Yiddish</option><option value="en|yo" data-gt-href="#">Yoruba</option><option value="en|zu" data-gt-href="#">Zulu</option></select></div></li><li><a href="https://cibamortgage.com/account/overview/" class="p-4 w-full text-sm flex items-center gap-x-5 text-gray-800"><span class="material-symbols-rounded" translate="no">dashboard</span><span>Overview</span></a></li><li><a href="https://cibamortgage.com/account/transactions/" class="p-4 w-full text-sm flex items-center gap-x-5 text-gray-800"><span class="material-symbols-rounded" translate="no">sticky_note</span><span>Transactions</span></a></li><li><a href="https://cibamortgage.com/account/recipients/" class="p-4 w-full text-sm flex items-center gap-x-5 text-gray-800"><span class="material-symbols-rounded" translate="no">group</span><span>Recipients</span></a></li><li><a href="https://cibamortgage.com/account/cards/" class="p-4 w-full text-sm flex items-center gap-x-5 text-gray-800"><span class="material-symbols-rounded" translate="no">credit_card</span><span>Cards</span></a></li></ul></div><div><h3 class="p-4 text-sm text-gray-900 font-bold uppercase">Transfer</h3><ul><li><a href="https://cibamortgage.com/account/send-money/" class="p-4 w-full text-sm flex items-center gap-x-5 text-gray-800"><span class="material-symbols-rounded" translate="no">send</span><span>Send Money</span></a></li><li><a href="https://cibamortgage.com/account/add-money/" class="p-4 w-full text-sm flex items-center gap-x-5 text-gray-800"><span class="material-symbols-rounded" translate="no">add_circle</span><span>Add Money</span></a></li><li><a href="https://cibamortgage.com/account/support/" class="p-4 w-full text-sm flex items-center gap-x-5 bg-gray-200 text-deep-red"><span class="material-symbols-rounded" translate="no">headset_mic</span><span>Support</span></a></li></ul></div><div><h3 class="p-4 text-sm text-gray-900 font-bold uppercase">Others</h3><ul><li><a href="https://cibamortgage.com/account/apply-loan/" class="p-4 w-full text-sm flex items-center gap-x-5 text-gray-800"><span class="material-symbols-rounded" translate="no">approval_delegation</span><span>Apply Loan</span></a></li><li><a href="https://cibamortgage.com/account/settings/" class="p-4 w-full text-sm flex items-center gap-x-5 text-gray-800"><span class="material-symbols-rounded" translate="no">settings</span><span>Settings</span></a></li><li><button type="button" id="openLogoutModalBtn" class="p-4 w-full text-sm flex items-center gap-x-5 text-gray-800"><span class="material-symbols-rounded" translate="no">logout</span><span>Logout</span></button></li></ul></div><div class="mx-4 p-6 border border-gray-200 rounded-md space-y-4"><div class="flex items-center gap-x-2 text-black"><span class="material-symbols-rounded" translate="no">headset_mic</span><span class="font-semibold">Need support?</span></div><p class="text-gray-600">Contact with one of our experts to get support</p><div class="pt-3"><a href="https://cibamortgage.com/account/support/" class="py-3.5 px-4 w-full inline-block text-black text-center font-semibold border border-gray-200 rounded-md">Contact us</a></div></div></nav></div><div id="logOutModal" class="p-10 fixed z-50 inset-0 bg-black bg-opacity-40 grid place-items-center transition-all opacity-0 scale-[0.98] invisible"><div class="relative p-6 w-full max-w-md bg-white text-center space-y-3 rounded-lg"><button type="button" id="closeLogoutModalBtn" class="p-1 absolute top-2 right-2 flex items-center justify-center bg-gray-100 rounded-full"><span class="material-symbols-rounded" translate="no">close</span></button><h6 class="text-xl font-semibold">Logout</h6><p>Are you sure you want to logout?</p><div class="flex items-center justify-between gap-5"><button type="button" id="closeLogoutModalBtn" class="py-3.5 px-6 w-full text-deep-red bg-transparent border border-deep-red whitespace-nowrap rounded-md">No, Cancel</button><a href="https://cibamortgage.com/account/logout/" class="py-3.5 px-6 w-full text-white text-center bg-deep-red whitespace-nowrap rounded-md transition-all duration-300 ease-in-out hover:shadow-2xl">Yes, Logout</a></div></div></div><main id="mainContent" class="p-4 lg:p-6 lg:ml-80 space-y-5"><section><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 justify-items-center"><div><div class="max-w-xs bg-white border border-gray-200 rounded-lg"><div><img src="./CIBA - Support modal 2_files/support-contact-bg.png" loading="eager" class="w-full"></div><div class="px-2 py-4 text-center space-y-3"><div class="space-y-2"><p class="font-bold text-gray-800">Get in touch</p><p class="text-gray-500">Send us a message or chat when someone is available</p></div><button type="button" class="py-3.5 px-6 border border-deep-red text-deep-red font-medium rounded-lg whitespace-nowrap">Contact us</button></div></div></div><div><div class="max-w-xs bg-white border border-gray-200 rounded-lg"><div><img src="./CIBA - Support modal 2_files/support-faq-bg.png" loading="eager" class="w-full"></div><div class="px-2 py-4 text-center space-y-3"><div class="space-y-2"><p class="font-bold text-gray-800">Fequently Asked Questions</p><p class="text-gray-500">Get quick answers to any questions about CIBA</p></div><button type="button" class="py-3.5 px-6 border border-deep-red text-deep-red font-medium rounded-lg whitespace-nowrap">Find answers</button></div></div></div></div></section></main><div class="fixed z-50 inset-0 bg-black bg-opacity-40 opacity-0 scale-[0.98] invisible"><div class="fixed right-0 h-full w-full md:max-w-lg lg:max-w-4xl bg-white overflow-y-auto"><div class="py-2 px-4 flex items-center justify-between border-b border-gray-200"><a href="https://cibamortgage.com/account/overview/" class="flex items-center gap-x-2"><span class="material-symbols-rounded" translate="no">arrow_back</span><h6 class="text-lg font-medium">Return to dashboard</h6></a><button type="button"><span class="material-symbols-rounded" translate="no">cancel</span></button></div><div class="p-4 mx-auto w-full max-w-3xl space-y-10"><div class="space-y-3"><h5 class="text-3xl font-bold">Send an Email</h5><p class="text-gray-700">Complete the form below and our agent will get back to you.</p></div><form><div class="space-y-10"><div><label for="email" class="mb-2 block text-gray-700">Email address</label><input type="email" required="" aria-required="true" placeholder="timjay@example.com" aria-placeholder="timjay@example.com" class="p-3 form-input w-full border-gray-300 rounded"></div><div><label for="subject" class="mb-2 block text-gray-700">Subject</label><input type="text" required="" aria-required="true" placeholder="Enter subject" aria-placeholder="Enter subject" class="p-3 form-input w-full border-gray-300 rounded"></div><div><label for="issue" class="mb-2 block text-gray-700">Issue category</label><select required="" aria-readonly="true" class="p-3 form-input w-full border-gray-300 rounded"><option value="">-- Select issue category --</option><option value="Edit Account">Edit Account</option><option value="View account OTP">View account OTP</option><option value="View user transactions">View user transactions</option><option value="Delete Account">Delete Account</option></select></div><div><label for="description" class="mb-2 block text-gray-700">Description</label><textarea required="" aria-required="true" rows="4" class="p-3 form-input w-full border-gray-300 rounded"></textarea><small class="text-gray-500">Please enter the details of your request. A member of our support staff will respond as soon as possible.</small></div><div class="py-6"><button type="submit" class="py-3.5 px-6 w-full text-white bg-deep-red whitespace-nowrap rounded-md transition-all duration-300 ease-in-out hover:shadow-2xl disabled:bg-red-300"><span>Send</span></button></div></div></form></div></div></div><div class="fixed z-50 inset-0 bg-black bg-opacity-40 opacity-100 scale-100 visible"><div class="fixed right-0 h-full w-full md:max-w-lg lg:max-w-4xl bg-white overflow-y-auto"><div class="py-2 px-4 flex items-center justify-between border-b border-gray-200"><a href="https://cibamortgage.com/account/overview/" class="flex items-center gap-x-2"><span class="material-symbols-rounded" translate="no">arrow_back</span><h6 class="text-lg font-medium">Return to dashboard</h6></a><button type="button"><span class="material-symbols-rounded" translate="no">cancel</span></button></div><div class="p-4 mx-auto w-full max-w-3xl space-y-10"><div class="space-y-3"><h5 class="text-3xl font-bold">Frequently Asked Questions</h5><p class="text-gray-700">We've answered some of the questions you may have</p></div><div class="grid grid-cols-1 md:grid-cols-2 gap-10"><div><button type="button" class="flex items-start justify-between gap-x-4"><h6 class="text-gray-900 font-semibold">What are the bank's operating hours?</h6><span class="material-symbols-rounded" translate="no">add</span></button><div class="answer-container transition-all duration-300 overflow-hidden"><p class="py-4 text-gray-500">Our regular business hours are Monday to Friday, 9:00 AM to 5:00 PM. Some branches may offer extended hours or weekend services. Please check with your local branch for specific timings.</p></div></div><div><button type="button" class="flex items-start justify-between gap-x-4"><h6 class="text-gray-900 font-semibold">Does the bank offer online banking services?</h6><span class="material-symbols-rounded" translate="no">add</span></button><div class="answer-container transition-all duration-300 overflow-hidden"><p class="py-4 text-gray-500">Yes, we provide secure online banking services where you can transfer funds, pay bills, check your balance, and manage your account 24/7.</p></div></div><div><button type="button" class="flex items-start justify-between gap-x-4"><h6 class="text-gray-900 font-semibold">How can I reset my online banking password?</h6><span class="material-symbols-rounded" translate="no">add</span></button><div class="answer-container transition-all duration-300 overflow-hidden"><p class="py-4 text-gray-500"></p></div></div><div><button type="button" class="flex items-start justify-between gap-x-4"><h6 class="text-gray-900 font-semibold">How can I transfer money to another account?</h6><span class="material-symbols-rounded" translate="no">add</span></button><div class="answer-container transition-all duration-300 overflow-hidden"><p class="py-4 text-gray-500"></p></div></div><div><button type="button" class="flex items-start justify-between gap-x-4"><h6 class="text-gray-900 font-semibold">Does the bank offer loans?</h6><span class="material-symbols-rounded" translate="no">add</span></button><div class="answer-container transition-all duration-300 overflow-hidden"><p class="py-4 text-gray-500"></p></div></div><div><button type="button" class="flex items-start justify-between gap-x-4"><h6 class="text-gray-900 font-semibold">Does the bank offer loans?</h6><span class="material-symbols-rounded" translate="no">add</span></button><div class="answer-container transition-all duration-300 overflow-hidden"><p class="py-4 text-gray-500">Are deposits insured?</p></div></div></div></div></div></div></div>
+
+    <script type="module">
+        const { createApp } = Vue;
+        
+        createApp({
+            data(){
+                return {
+                    faqs: [
+                        {
+                            question: "What are the bank's operating hours?",
+                            answer: "Our regular business hours are Monday to Friday, 9:00 AM to 5:00 PM. Some branches may offer extended hours or weekend services. Please check with your local branch for specific timings."
+                        },
+                        {
+                            question: "Does the bank offer online banking services?",
+                            answer: "Yes, we provide secure online banking services where you can transfer funds, pay bills, check your balance, and manage your account 24/7."
+                        },
+                        {
+                            question: "How can I reset my online banking password?",
+                            answer: ""
+                        },
+                        {
+                            question: "How can I transfer money to another account?",
+                            answer: ""
+                        },
+                        {
+                            question: "Does the bank offer loans?",
+                            answer: ""
+                        },
+                        {
+                            question: "Does the bank offer loans?",
+                            answer: "Are deposits insured?"
+                        }
+                    ],
+                    selectedFaq: null,
+                    isContactModalOpen: false,
+                    isFaqModalOpen: false,
+                    isSendMailLoading: false,
+                    email: '',
+                    subject: '',
+                    issueCategory: '',
+                    description: '',
+                }
+            },
+            methods: {
+                openContactModal() {
+                    this.isContactModalOpen = true;
+                },
+
+                closeContactModal() {
+                    this.isContactModalOpen = false;
+                },
+
+                openFaqModal() {
+                    this.isFaqModalOpen = true;
+                },
+
+                closeFaqModal() {
+                    this.isFaqModalOpen = false;
+                },
+
+                toggleAnswer(index) {
+                    this.selectedFaq = this.selectedFaq === index ? null : index;
+                },
+
+                sendMail() {
+                    this.isSendMailLoading = true;
+                    axios.post(`/v1/user/mail/admin`, {
+                        email: this.email,
+                        subject: this.subject,
+                        issueCategory: this.issueCategory,
+                        message: this.description
+                    })
+                    .then((response) => {
+                        if(response.data.success){
+                            iziToast.success({
+                                position: 'topCenter',
+                                message: 'Success! Your email has been successfully delivered!'
+                            });
+                        }
+                        this.isSendMailLoading = false;
+                        this.closeContactModal();
+                    })
+                    .catch((error) => {
+                        iziToast.error({
+                            position: 'topCenter',
+                            message: error.response.data.errors[0]
+                        });
+                        this.isSendMailLoading = false;
+                    });
+                }
+            }
+        }).mount('#app');
+    </script>
+
+    <script type="module" src="./CIBA - Support modal 2_files/script.js.download"></script>
+
+    
+    <script>window.gtranslateSettings = {"default_language":"en","wrapper_selector":".gtranslate_wrapper"}</script>
+<script src="./CIBA - Support modal 2_files/dropdown.js.download" defer=""></script>
+
+</body></html>
