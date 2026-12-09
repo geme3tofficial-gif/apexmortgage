@@ -2,15 +2,16 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Database setup
 
-The database uses Prisma ORM with Supabase PostgreSQL. Create a Supabase project, copy `.env.example` to `.env`, and set:
+The database uses Prisma ORM with Supabase PostgreSQL. Copy `.env.example` to `.env.local`, then set:
 
 - `DATABASE_URL` to the Supabase transaction-pooler URL for application connections.
 - `DIRECT_URL` to the direct database URL for Prisma migrations. If Supabase does not support direct connections from your environment, use its session pooler URL instead.
 - `SHADOW_DATABASE_URL` optionally to a dedicated non-production Supabase project if the development database cannot create Prisma's shadow database. Never point it at production.
+- `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the Supabase project API settings.
 
 Keep `.env` and all database credentials private. The checked-in example contains placeholders only.
 
-This sets up the Prisma schema and migration workflow; application-side Prisma connections can be wired once the Supabase project is ready. After setting up a development database and, if needed, a dedicated shadow project, run:
+After configuring a development database and, if needed, a dedicated shadow project, run:
 
 ```bash
 npm run db:generate
@@ -18,6 +19,30 @@ npm run db:migrate:dev -- --name init
 ```
 
 For production, back up the database and apply committed migrations with `npm run db:migrate:deploy`. Do not run development migrations against production.
+
+### Synthetic demo data
+
+Run `npm run db:seed` against a development database to upsert 23 synthetic users and accounts shaped like the supplied export. These records use fictional names, reserved example phone numbers, synthetic account numbers and IDs, and do not create Supabase Auth users. The seed contains no email addresses, passwords, PINs, security questions/answers, or real image/document paths. Re-running it resets the same demo records to their sample values; it does not delete other records. Do not run it against production.
+
+### Admin dashboard
+
+Open `/admin/login` and sign in with a Supabase Auth account that has an entry in `public.admin_roles`. To grant the first administrator, create the Auth user in the Supabase dashboard, copy that user's Auth UUID, and run this statement in the Supabase SQL editor after migrations are applied:
+
+```sql
+INSERT INTO public.admin_roles (user_id)
+VALUES ('<SUPABASE_AUTH_USER_UUID>'::uuid)
+ON CONFLICT (user_id) DO NOTHING;
+```
+
+Admin sign-in, dashboard reads, account reviews, and sign-out use dedicated handlers under `/api/admin/`. Prisma database reads and writes for these operations live in those `route.ts` handlers; UI components do not access the database. Each protected handler verifies the Supabase session and the `admin_roles` row. Account status and verification changes require a reason and are written to `admin_audit_logs`. The admin tables have RLS enabled and no client-access policies. The overview omits balances; the authorized user-details and demo-ledger pages display balances for account management. Enable MFA for administrator accounts before production use.
+
+The admin navigation includes an account overview, a searchable user directory with reason-required profile edits, demo ledger adjustments, and sign-in security monitoring. Locked users require a reasoned manual unlock; unlocks and profile edits are audited. Admin financial adjustments are limited to accounts marked as synthetic demo data and are disabled when `NODE_ENV=production`.
+
+Configure `RESEND_API_KEY` and a verified `RESEND_FROM_EMAIL` in `.env.local` to send notices for admin demo balance credits and debits. The email includes the amount, previous and new balances, masked account suffix, and the admin-entered reason. The balance update, ledger entry, audit record, and notification outbox row are committed together; delivery failures are visible in the user-management modal and can be retried without repeating the balance change. Adjustments are blocked if the affected Supabase Auth user has no email address or Resend is not configured. Synthetic seed profiles intentionally have no Auth email, so they cannot receive these adjustment notices.
+
+Customer sign-in records valid IP metadata and security events. When a trusted country-header provider is configured, a country change freezes the user's non-closed accounts and locks sign-in for manual review. `TRUSTED_GEO_HEADER_PROVIDER=none` is the safe default; supported provider values are `cloudflare` and `vercel`. Do not enable one unless requests reach the app only through that provider's trusted edge. Without a trusted provider, country-based freezes are inactive and forwarded IPs are explicitly labeled unverified. Security events older than 30 days are pruned on sign-in attempts and when administrators read the security activity page; configure a scheduled database cleanup if strict unattended deletion is required.
+
+Customer funding and transfers are simulated ledger operations only. The API rejects them in production and verifies that every involved account is both marked demo and eligible for transfers. They do not connect to payment networks or move real money. The dashboard masks account numbers and offers these test actions only for eligible synthetic accounts.
 
 ### Schema and existing data
 
@@ -31,7 +56,7 @@ The supplied JSON is a record export, not a database schema. Its rows are not in
 4. Upload images and verification documents to private Storage buckets and migrate only their object paths.
 5. Test the import and restore procedure on a separate development project, reconcile record counts and balances, and review RLS and server-side authorization before production.
 
-The exported balances are snapshots, not a transaction ledger. Do not implement transfers or balance-changing operations until an auditable ledger and reconciliation rules are designed.
+The exported balances are snapshots, not a transaction ledger. Synthetic seed balances are represented as opening entries in the demo ledger. Do not use these test financial features for real accounts or production financial activity.
 
 ## Getting Started
 

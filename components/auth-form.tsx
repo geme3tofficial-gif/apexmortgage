@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 type AuthMode = "login" | "register" | "reset";
@@ -19,20 +20,11 @@ type RegistrationField =
   | "address"
   | "zipCode"
   | "accountType"
-  | "accountCurrency"
-  | "securityQuestion"
-  | "securityAnswer"
-  | "pin";
+  | "accountCurrency";
 
 type RegistrationDetails = Record<RegistrationField, string>;
 
 const TOTAL_STEPS = 4;
-
-const messages: Record<AuthMode, string> = {
-  login: "Sign in is not connected to an authentication service yet.",
-  register: "Account creation is not connected to an authentication service yet.",
-  reset: "Password recovery is not connected to an email service yet.",
-};
 
 const stepCopy: Record<number, { title: string; description: string }> = {
   1: {
@@ -45,10 +37,10 @@ const stepCopy: Record<number, { title: string; description: string }> = {
   },
   3: {
     title: "Set up your account",
-    description: "Choose your account preferences and security details.",
+    description: "Choose your account preferences.",
   },
   4: {
-    title: "Secure your account",
+    title: "Create a password",
     description: "Choose a unique password for your Apex account.",
   },
 };
@@ -68,9 +60,6 @@ const emptyRegistrationDetails: RegistrationDetails = {
   zipCode: "",
   accountType: "",
   accountCurrency: "",
-  securityQuestion: "",
-  securityAnswer: "",
-  pin: "",
 };
 
 // Extend these lists as needed.
@@ -118,16 +107,6 @@ const dialCodes = [
   { value: "+971", label: "+971 (UAE)" },
 ];
 
-const securityQuestions = [
-  "What is your favorite actor",
-  "What is your favorite singer",
-  "What is your favorite sports team",
-  "What is your mother's Maiden Name",
-  "What is your pet's name",
-  "What is the model of your first car",
-  "What is the name of the street you grew up on",
-];
-
 const accountTypes = [
   { value: "checking", label: "Checking" },
   { value: "savings", label: "Savings" },
@@ -135,8 +114,6 @@ const accountTypes = [
 ];
 
 const currencies = ["USD", "EUR", "GBP", "CAD"];
-
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 function latestAdultBirthDate() {
   const date = new Date();
@@ -155,52 +132,37 @@ export default function AuthForm({
   mode: AuthMode;
   submitLabel?: string;
 }) {
+  const router = useRouter();
   const [message, setMessage] = useState("");
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [registerStep, setRegisterStep] = useState(1);
   const [registrationDetails, setRegistrationDetails] = useState(
     emptyRegistrationDetails,
   );
-  const [profileImage, setProfileImage] = useState<File | null>(null);
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [latestBirthDate, setLatestBirthDate] = useState<string | undefined>(
+    undefined,
+  );
 
   function updateRegistrationField(field: RegistrationField, value: string) {
     setRegistrationDetails((details) => ({ ...details, [field]: value }));
   }
 
-  function handleImageChange(file: File | null) {
-    if (file && file.size > MAX_IMAGE_BYTES) {
-      setMessage("Profile photo must be smaller than 5 MB.");
-      setProfileImage(null);
-      return;
-    }
-    setMessage("");
-    setProfileImage(file);
-  }
-
-  function buildRegistrationFormData() {
-    const body = new FormData();
-
-    (Object.keys(registrationDetails) as RegistrationField[]).forEach((key) => {
-      body.append(key, registrationDetails[key].trim());
-    });
-
-    body.append("password", password);
-    body.append("acceptTerms", String(acceptTerms));
-
-    if (profileImage) {
-      body.append("image", profileImage);
-    }
-
-    return body;
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (mode === "register" && registerStep < TOTAL_STEPS) {
+      if (
+        registerStep === 1 &&
+        registrationDetails.dob > latestAdultBirthDate()
+      ) {
+        setMessage("You must be at least 18 years old to register.");
+        return;
+      }
+
       setMessage("");
       setRegisterStep((step) => step + 1);
       return;
@@ -211,19 +173,75 @@ export default function AuthForm({
         setMessage("The passwords do not match. Please try again.");
         return;
       }
-
-      // The payload is ready to send once your backend is connected:
-      //
-      //   const response = await fetch("/api/register", {
-      //     method: "POST",
-      //     body: buildRegistrationFormData(),
-      //   });
-      //
-      const payload = buildRegistrationFormData();
-      void payload;
     }
 
-    setMessage(messages[mode]);
+    if (mode === "reset") {
+      setMessage("Password recovery is not connected yet. Contact support.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setMessage("");
+
+    try {
+      if (mode === "login") {
+        const formData = new FormData(event.currentTarget);
+        const response = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: formData.get("email"),
+            password: formData.get("password"),
+          }),
+        });
+        const result = (await response.json()) as { error?: string };
+
+        if (!response.ok) {
+          setMessage(result.error ?? "Sign-in failed. Please try again.");
+          return;
+        }
+
+        router.replace("/dashboard");
+        return;
+      }
+
+      if (mode === "register") {
+        const response = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...registrationDetails,
+            password,
+            acceptTerms,
+          }),
+        });
+        const result = (await response.json()) as {
+          authenticated?: boolean;
+          error?: string;
+          message?: string;
+        };
+
+        if (!response.ok) {
+          setMessage(result.error ?? "Could not create your account.");
+          return;
+        }
+
+        if (result.authenticated) {
+          router.replace("/dashboard");
+          return;
+        }
+
+        setMessage(
+          result.message ?? "Check your email to confirm your account.",
+        );
+        return;
+      }
+
+    } catch {
+      setMessage("The request could not be completed. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   function handleBack() {
@@ -314,10 +332,13 @@ export default function AuthForm({
                   <input
                     autoComplete="bday"
                     id="register-dob"
-                    max={latestAdultBirthDate()}
+                    max={latestBirthDate}
                     name="dob"
                     onChange={(e) =>
                       updateRegistrationField("dob", e.target.value)
+                    }
+                    onFocus={() =>
+                      setLatestBirthDate(latestAdultBirthDate())
                     }
                     required
                     type="date"
@@ -372,20 +393,6 @@ export default function AuthForm({
                     required
                     type="tel"
                     value={details.phoneNumber}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="register-image">
-                    Profile photo (optional)
-                  </label>
-                  <input
-                    accept="image/*"
-                    id="register-image"
-                    name="image"
-                    onChange={(e) =>
-                      handleImageChange(e.target.files?.[0] ?? null)
-                    }
-                    type="file"
                   />
                 </div>
               </div>
@@ -509,73 +516,14 @@ export default function AuthForm({
                     ))}
                   </select>
                 </div>
-                <div className="field field-full">
-                  <label htmlFor="register-security-question">
-                    Security question
-                  </label>
-                  <select
-                    id="register-security-question"
-                    name="securityQuestion"
-                    onChange={(e) =>
-                      updateRegistrationField("securityQuestion", e.target.value)
-                    }
-                    required
-                    value={details.securityQuestion}
-                  >
-                    <option value="">Select a security question</option>
-                    {securityQuestions.map((question) => (
-                      <option key={question} value={question}>
-                        {question}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="register-security-answer">
-                    Security answer
-                  </label>
-                  <input
-                    autoComplete="off"
-                    id="register-security-answer"
-                    name="securityAnswer"
-                    onChange={(e) =>
-                      updateRegistrationField("securityAnswer", e.target.value)
-                    }
-                    required
-                    value={details.securityAnswer}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="register-pin">4-digit PIN</label>
-                  <input
-                    autoComplete="off"
-                    id="register-pin"
-                    inputMode="numeric"
-                    maxLength={4}
-                    minLength={4}
-                    name="pin"
-                    onChange={(e) =>
-                      updateRegistrationField(
-                        "pin",
-                        e.target.value.replace(/\D/g, "").slice(0, 4),
-                      )
-                    }
-                    pattern="[0-9]{4}"
-                    placeholder="4 digits"
-                    required
-                    title="Enter exactly 4 digits"
-                    type={isPasswordVisible ? "text" : "password"}
-                    value={details.pin}
-                  />
-                </div>
               </div>
             )}
 
             {registerStep === 4 && (
               <>
                 <p className="register-security-note">
-                  Account creation is not connected yet. Do not use a password
-                  that you use for another service.
+                  Use a strong, unique password. Apex never stores security
+                  question answers or PINs.
                 </p>
                 <div className="register-fields-grid">
                   <div className="field">
@@ -583,10 +531,10 @@ export default function AuthForm({
                     <input
                       autoComplete="new-password"
                       id="register-password"
-                      minLength={8}
+                      minLength={12}
                       name="password"
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="At least 8 characters"
+                      placeholder="At least 12 characters"
                       required
                       type={isPasswordVisible ? "text" : "password"}
                       value={password}
@@ -599,7 +547,7 @@ export default function AuthForm({
                     <input
                       autoComplete="new-password"
                       id="register-password-confirmation"
-                      minLength={8}
+                      minLength={12}
                       name="passwordConfirmation"
                       onChange={(e) => setPasswordConfirmation(e.target.value)}
                       placeholder="Re-enter your password"
@@ -622,14 +570,14 @@ export default function AuthForm({
               </>
             )}
 
-            {(registerStep === 3 || registerStep === 4) && (
+            {registerStep === 4 && (
               <label className="remember-row">
                 <input
                   checked={isPasswordVisible}
                   onChange={(e) => setIsPasswordVisible(e.target.checked)}
                   type="checkbox"
                 />
-                {registerStep === 3 ? "Show PIN" : "Show password"}
+                Show password
               </label>
             )}
 
@@ -655,18 +603,14 @@ export default function AuthForm({
         ) : (
           <>
             <div className="field">
-              <label htmlFor={mode === "login" ? "user-id" : "email"}>
-                {mode === "login" ? "User ID" : "Email address"}
-              </label>
+              <label htmlFor="email">Email address</label>
               <input
-                autoComplete={mode === "login" ? "username" : "email"}
-                id={mode === "login" ? "user-id" : "email"}
-                name={mode === "login" ? "userId" : "email"}
-                placeholder={
-                  mode === "login" ? "Enter your user ID" : "name@example.com"
-                }
+                autoComplete="email"
+                id="email"
+                name="email"
+                placeholder="name@example.com"
                 required
-                type={mode === "login" ? "tel" : "email"}
+                type="email"
               />
               {mode === "login" && (
                 <label className="remember-row">
@@ -684,9 +628,9 @@ export default function AuthForm({
                 <input
                   autoComplete="current-password"
                   id="password"
-                  minLength={8}
+                  minLength={12}
                   name="password"
-                  placeholder="At least 8 characters"
+                  placeholder="At least 12 characters"
                   required
                   type={isPasswordVisible ? "text" : "password"}
                 />
@@ -706,8 +650,14 @@ export default function AuthForm({
                   Register
                 </Link>
               )}
-              <button className="button button-primary" type="submit">
-                {submitLabel ?? (mode === "login" ? "Sign on" : "Send")}
+              <button
+                className="button button-primary"
+                disabled={isSubmitting}
+                type="submit"
+              >
+                {isSubmitting
+                  ? "Please wait..."
+                  : (submitLabel ?? (mode === "login" ? "Sign on" : "Send"))}
               </button>
             </div>
           </>

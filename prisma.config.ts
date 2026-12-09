@@ -10,6 +10,7 @@ export default defineConfig({
   },
   migrations: {
     path: "prisma/migrations",
+    seed: "tsx prisma/seed.ts",
     initShadowDb: `
       CREATE SCHEMA IF NOT EXISTS auth;
       CREATE OR REPLACE FUNCTION auth.uid()

@@ -9,7 +9,7 @@ export default function LoginPage() {
     <AuthShell
       description="Not registered for online mortgage services? Create an account to get started."
       eyebrow="Apex Online Financing"
-      title="Sign on using your Apex User ID"
+      title="Sign on using your email address"
     >
       <AuthForm mode="login" />
     </AuthShell>

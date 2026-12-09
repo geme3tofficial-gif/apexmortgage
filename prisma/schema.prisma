@@ -31,50 +31,215 @@ enum VerificationStatus {
   @@map("verification_status")
 }
 
+enum AdminAuditAction {
+  ACCOUNT_STATUS_CHANGED
+  VERIFICATION_STATUS_CHANGED
+  USER_PROFILE_UPDATED
+  USER_SECURITY_UNLOCKED
+  DEMO_LEDGER_ADJUSTMENT
+
+  @@map("admin_audit_action")
+}
+
+enum SecurityEventType {
+  LOGIN_SUCCEEDED       @map("login_succeeded")
+  LOGIN_FAILED          @map("login_failed")
+  LOGIN_LOCKED          @map("login_locked")
+  COUNTRY_CHANGE_FROZEN @map("country_change_frozen")
+  ADMIN_UNLOCKED        @map("admin_unlocked")
+
+  @@map("security_event_type")
+}
+
+enum LedgerTransactionType {
+  DEMO_OPENING_BALANCE @map("demo_opening_balance")
+  DEMO_FUNDING         @map("demo_funding")
+  DEMO_TRANSFER        @map("demo_transfer")
+  ADMIN_ADJUSTMENT     @map("admin_adjustment")
+
+  @@map("ledger_transaction_type")
+}
+
+enum LedgerEntryDirection {
+  CREDIT
+  DEBIT
+
+  @@map("ledger_entry_direction")
+}
+
+enum AdminAdjustmentEmailStatus {
+  PENDING @map("pending")
+  SENDING @map("sending")
+  SENT    @map("sent")
+  FAILED  @map("failed")
+
+  @@map("admin_adjustment_email_status")
+}
+
 model User {
-  id               String    @id @db.Uuid
-  firstName        String    @map("first_name") @db.VarChar(100)
-  lastName         String    @map("last_name") @db.VarChar(100)
-  countryCode      String?   @map("country_code") @db.VarChar(8)
-  phoneNumber      String?   @map("phone_number") @db.VarChar(32)
-  dateOfBirth      DateTime? @map("date_of_birth") @db.Date
-  gender           String?   @db.VarChar(32)
-  country          String?   @db.VarChar(100)
-  state            String?   @db.VarChar(100)
-  city             String?   @db.VarChar(100)
-  address          String?   @db.VarChar(255)
-  zipCode          String?   @map("zip_code") @db.VarChar(32)
-  profileImagePath String?   @map("profile_image_path") @db.VarChar(512)
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
-  accounts         Account[]
+  id                      String                        @id @db.Uuid
+  firstName               String                        @map("first_name") @db.VarChar(100)
+  lastName                String                        @map("last_name") @db.VarChar(100)
+  countryCode             String?                       @map("country_code") @db.VarChar(8)
+  phoneNumber             String?                       @map("phone_number") @db.VarChar(32)
+  dateOfBirth             DateTime?                     @map("date_of_birth") @db.Date
+  gender                  String?                       @db.VarChar(32)
+  country                 String?                       @db.VarChar(100)
+  state                   String?                       @db.VarChar(100)
+  city                    String?                       @db.VarChar(100)
+  address                 String?                       @db.VarChar(255)
+  zipCode                 String?                       @map("zip_code") @db.VarChar(32)
+  profileImagePath        String?                       @map("profile_image_path") @db.VarChar(512)
+  createdAt               DateTime                      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime                      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  accounts                Account[]
+  adminAuditLogs          AdminAuditLog[]
+  adjustmentNotifications AdminAdjustmentNotification[]
 
   @@map("users")
 }
 
+model AdminRole {
+  userId    String   @id @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("admin_roles")
+}
+
 model Account {
-  id                       String             @id @default(uuid()) @db.Uuid
-  userId                   String             @map("user_id") @db.Uuid
-  accountNumber            String             @unique @map("account_number") @db.VarChar(34)
-  accountType              AccountType        @map("account_type")
-  currency                 String             @db.Char(3)
-  balance                  Decimal            @default(0) @db.Decimal(19, 2)
-  spendingLimit            Decimal?           @map("spending_limit") @db.Decimal(19, 2)
-  rewardPoints             Decimal            @default(0) @map("reward_points") @db.Decimal(19, 2)
-  homeLoanBalance          Decimal            @default(0) @map("home_loan_balance") @db.Decimal(19, 2)
-  cashCardBalance          Decimal            @default(0) @map("cash_card_balance") @db.Decimal(19, 2)
-  autoLoanBalance          Decimal            @default(0) @map("auto_loan_balance") @db.Decimal(19, 2)
-  spent                    Decimal            @default(0) @db.Decimal(19, 2)
-  percentUsage             Decimal?           @map("percent_usage") @db.Decimal(5, 2)
-  verificationStatus       VerificationStatus @default(PENDING) @map("verification_status")
-  status                   AccountStatus      @default(ACTIVE)
-  statusReason             String?            @map("status_reason") @db.Text
-  transferAccess           Boolean            @default(false) @map("transfer_access")
-  verificationDocumentPath String?            @map("verification_document_path") @db.VarChar(512)
-  createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
-  user                     User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  id                       String                        @id @default(uuid()) @db.Uuid
+  userId                   String                        @map("user_id") @db.Uuid
+  accountNumber            String                        @unique @map("account_number") @db.VarChar(34)
+  accountType              AccountType                   @map("account_type")
+  currency                 String                        @db.Char(3)
+  balance                  Decimal                       @default(0) @db.Decimal(19, 2)
+  spendingLimit            Decimal?                      @map("spending_limit") @db.Decimal(19, 2)
+  rewardPoints             Decimal                       @default(0) @map("reward_points") @db.Decimal(19, 2)
+  homeLoanBalance          Decimal                       @default(0) @map("home_loan_balance") @db.Decimal(19, 2)
+  cashCardBalance          Decimal                       @default(0) @map("cash_card_balance") @db.Decimal(19, 2)
+  autoLoanBalance          Decimal                       @default(0) @map("auto_loan_balance") @db.Decimal(19, 2)
+  spent                    Decimal                       @default(0) @db.Decimal(19, 2)
+  percentUsage             Decimal?                      @map("percent_usage") @db.Decimal(5, 2)
+  verificationStatus       VerificationStatus            @default(PENDING) @map("verification_status")
+  status                   AccountStatus                 @default(ACTIVE)
+  statusReason             String?                       @map("status_reason") @db.Text
+  transferAccess           Boolean                       @default(false) @map("transfer_access")
+  verificationDocumentPath String?                       @map("verification_document_path") @db.VarChar(512)
+  createdAt                DateTime                      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime                      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  isDemo                   Boolean                       @default(false) @map("is_demo")
+  user                     User                          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  adminAuditLogs           AdminAuditLog[]
+  ledgerEntries            LedgerEntry[]
+  adjustmentNotifications  AdminAdjustmentNotification[]
 
   @@index([userId])
   @@map("accounts")
+}
+
+model AdminAuditLog {
+  id            String           @id @default(uuid()) @db.Uuid
+  actorUserId   String           @map("actor_user_id") @db.Uuid
+  accountId     String?          @map("account_id") @db.Uuid
+  userId        String?          @map("user_id") @db.Uuid
+  action        AdminAuditAction
+  previousValue String           @map("previous_value") @db.VarChar(32)
+  newValue      String           @map("new_value") @db.VarChar(32)
+  reason        String           @db.VarChar(500)
+  changedFields String?          @map("changed_fields") @db.VarChar(255)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  account       Account?         @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  user          User?            @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([userId, createdAt])
+  @@map("admin_audit_logs")
+}
+
+model UserSecurity {
+  userId           String    @id @map("user_id") @db.Uuid
+  failedLoginCount Int       @default(0) @map("failed_login_count")
+  lockedAt         DateTime? @map("locked_at") @db.Timestamptz(6)
+  lockReason       String?   @map("lock_reason") @db.VarChar(255)
+  lastCountryCode  String?   @map("last_country_code") @db.Char(2)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("user_security")
+}
+
+model SecurityEvent {
+  id          String            @id @default(uuid()) @db.Uuid
+  userId      String?           @map("user_id") @db.Uuid
+  actorUserId String?           @map("actor_user_id") @db.Uuid
+  eventType   SecurityEventType @map("event_type")
+  ipAddress   String?           @map("ip_address") @db.VarChar(45)
+  ipSource    String?           @map("ip_source") @db.VarChar(32)
+  countryCode String?           @map("country_code") @db.Char(2)
+  summary     String?           @db.VarChar(255)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, createdAt])
+  @@index([eventType, createdAt])
+  @@map("security_events")
+}
+
+model LedgerTransaction {
+  id                     String                       @id @default(uuid()) @db.Uuid
+  type                   LedgerTransactionType
+  initiatedByUserId      String?                      @map("initiated_by_user_id") @db.Uuid
+  adminActorUserId       String?                      @map("admin_actor_user_id") @db.Uuid
+  reason                 String                       @db.VarChar(500)
+  createdAt              DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  entries                LedgerEntry[]
+  adjustmentNotification AdminAdjustmentNotification?
+
+  @@index([initiatedByUserId, createdAt])
+  @@index([adminActorUserId, createdAt])
+  @@index([createdAt])
+  @@map("ledger_transactions")
+}
+
+model LedgerEntry {
+  id            String               @id @default(uuid()) @db.Uuid
+  transactionId String               @map("transaction_id") @db.Uuid
+  accountId     String               @map("account_id") @db.Uuid
+  direction     LedgerEntryDirection
+  amount        Decimal              @db.Decimal(19, 2)
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  transaction   LedgerTransaction    @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  account       Account              @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, createdAt])
+  @@index([transactionId])
+  @@map("ledger_entries")
+}
+
+model AdminAdjustmentNotification {
+  id                    String                     @id @default(uuid()) @db.Uuid
+  ledgerTransactionId   String                     @unique @map("ledger_transaction_id") @db.Uuid
+  userId                String                     @map("user_id") @db.Uuid
+  accountId             String                     @map("account_id") @db.Uuid
+  recipientEmail        String                     @map("recipient_email") @db.VarChar(254)
+  recipientFirstName    String                     @map("recipient_first_name") @db.VarChar(100)
+  accountNumberLastFour String                     @map("account_number_last_four") @db.Char(4)
+  currency              String                     @db.Char(3)
+  direction             LedgerEntryDirection
+  amount                Decimal                    @db.Decimal(19, 2)
+  previousBalance       Decimal                    @map("previous_balance") @db.Decimal(19, 2)
+  newBalance            Decimal                    @map("new_balance") @db.Decimal(19, 2)
+  reason                String                     @db.VarChar(500)
+  status                AdminAdjustmentEmailStatus @default(PENDING)
+  attemptCount          Int                        @default(0) @map("attempt_count")
+  failureMessage        String?                    @map("failure_message") @db.VarChar(500)
+  sentAt                DateTime?                  @map("sent_at") @db.Timestamptz(6)
+  createdAt             DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  ledgerTransaction     LedgerTransaction          @relation(fields: [ledgerTransactionId], references: [id], onDelete: Restrict)
+  user                  User                       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  account               Account                    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("admin_adjustment_notifications")
 }
