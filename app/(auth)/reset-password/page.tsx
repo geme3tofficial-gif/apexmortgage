@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import AuthForm from "../../../components/auth-form";
+import PasswordResetForm from "../../../components/password-reset-form";
 import AuthShell from "../../../components/auth-shell";
 
 export const metadata: Metadata = { title: "Reset password" };
@@ -7,11 +7,11 @@ export const metadata: Metadata = { title: "Reset password" };
 export default function ResetPasswordPage() {
   return (
     <AuthShell
-      description="Already registered for online mortgage services? Sign on to your account."
+      description="Enter the email address associated with your account and we'll send you a secure password reset link."
       eyebrow="Apex Online Financing"
-      title="Forgot password"
+      title="Reset your password"
     >
-      <AuthForm mode="reset" />
+      <PasswordResetForm />
     </AuthShell>
   );
 }

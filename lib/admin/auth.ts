@@ -1,5 +1,6 @@
 import "server-only";
 
+import { prisma } from "@/lib/prisma";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const uuidPattern =
@@ -23,9 +24,16 @@ export async function getAuthenticatedUserId(): Promise<string | null> {
     });
   }
 
-  return assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2"
-    ? null
-    : userId;
+  if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
+    return null;
+  }
+
+  const security = await prisma.userSecurity.findUnique({
+    where: { userId },
+    select: { lockedAt: true },
+  });
+
+  return security?.lockedAt ? null : userId;
 }
 
 export function isSameOriginRequest(request: Request): boolean {

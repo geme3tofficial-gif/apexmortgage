@@ -163,7 +163,13 @@ export default function AdminUsersPage() {
                     </td>
                     <td>
                       <span className={user.locked ? styles.statusREJECTED : styles.statusVERIFIED}>
-                        {user.locked ? "Locked" : "Clear"}
+                        {user.lockReason === "ADMIN_LOGIN_REMOVED"
+                          ? "Login removed"
+                          : user.lockReason === "ADMIN_ACCOUNTS_CLOSED"
+                            ? "Accounts closed"
+                            : user.locked
+                              ? "Locked"
+                              : "Clear"}
                       </span>
                     </td>
                     <td>{formatDate(user.updatedAt)}</td>

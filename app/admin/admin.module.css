@@ -345,6 +345,102 @@
   padding-top: 16px;
 }
 
+.accountActionForm {
+  display: grid;
+  gap: 13px;
+  padding: 18px 20px;
+}
+
+.accountActionForm select,
+.accountActionForm textarea {
+  background: #fff;
+  border: 1px solid #dce1e6;
+  border-radius: 6px;
+  color: #2d333d;
+  font: inherit;
+  font-size: 12px;
+  min-height: 40px;
+  padding: 9px 10px;
+  width: 100%;
+}
+
+.accountActionForm textarea {
+  min-height: 86px;
+  resize: vertical;
+}
+
+.accountActionForm select:focus,
+.accountActionForm textarea:focus {
+  border-color: #b53242;
+  box-shadow: 0 0 0 3px rgba(181, 50, 66, 0.1);
+  outline: none;
+}
+
+.actionDescription {
+  color: #606a76;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: -5px 0 0;
+}
+
+.dangerButton {
+  background: #842e38;
+  border: 1px solid #842e38;
+  border-radius: 6px;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  justify-self: start;
+  min-height: 39px;
+  padding: 0 14px;
+}
+
+.dangerButton:hover {
+  background: #68232c;
+  border-color: #68232c;
+}
+
+.dangerButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.detailGrid {
+  display: grid;
+  gap: 0 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  margin: 0;
+  padding: 14px 20px;
+}
+
+.detailItem {
+  border-bottom: 1px solid #edf0f3;
+  min-width: 0;
+  padding: 11px 0;
+}
+
+.detailItem dt {
+  color: #78818d;
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: uppercase;
+}
+
+.detailItem dd {
+  color: #343a44;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.managedAccount .detailGrid {
+  padding: 0;
+}
+
 .lockNotice,
 .inlineNotice {
   background: #fff8e9;

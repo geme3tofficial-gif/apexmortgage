@@ -1141,6 +1141,25 @@ a {
   padding: 11px 13px;
 }
 
+.auth-message-success {
+  background: #effaf3;
+  border-color: #b9e2c6;
+  color: #226b3a;
+}
+
+.auth-message-error {
+  background: #fff0f0;
+  border-color: #f1c5c8;
+  color: #842e38;
+}
+
+.auth-form-hint {
+  color: #737984;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: -7px 0 0;
+}
+
 .auth-toast {
   background: #fff0f0;
   border: 1px solid #f1c5c8;

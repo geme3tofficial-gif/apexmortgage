@@ -76,7 +76,14 @@ export async function POST(
     });
 
     if (!security?.lockedAt) {
-      return false;
+      return "not_locked";
+    }
+
+    if (
+      security.lockReason === "ADMIN_LOGIN_REMOVED" ||
+      security.lockReason === "ADMIN_ACCOUNTS_CLOSED"
+    ) {
+      return "removed";
     }
 
     await transaction.userSecurity.update({
@@ -107,10 +114,17 @@ export async function POST(
       },
     });
 
-    return true;
+    return "unlocked";
   });
 
-  if (!result) {
+  if (result === "removed") {
+    return Response.json(
+      { error: "This login identity was removed and cannot be unlocked." },
+      { status: 409 },
+    );
+  }
+
+  if (result === "not_locked") {
     return Response.json(
       { error: "This user is not currently locked." },
       { status: 409 },

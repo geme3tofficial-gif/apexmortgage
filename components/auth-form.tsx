@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
-type AuthMode = "login" | "register" | "reset" | "user-id";
+type AuthMode = "login" | "register" | "user-id";
 
 type RegistrationField =
   | "firstName"
@@ -204,11 +204,6 @@ export default function AuthForm({
         setMessage("The passwords do not match. Please try again.");
         return;
       }
-    }
-
-    if (mode === "reset") {
-      setMessage("Password recovery is not connected yet. Contact support.");
-      return;
     }
 
     setIsSubmitting(true);
@@ -817,10 +812,8 @@ export default function AuthForm({
       ) : (
         <div className="auth-switch">
           <span>
-            {mode === "reset"
-              ? "Remembered your password?"
-              : mode === "user-id"
-                ? "Remembered your User ID?"
+            {mode === "user-id"
+              ? "Remembered your User ID?"
               : "Already have an account?"}
           </span>
           <Link href="/login">Sign in</Link>

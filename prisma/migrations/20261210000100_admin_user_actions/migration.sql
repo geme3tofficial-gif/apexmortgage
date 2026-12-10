@@ -1,0 +1,8 @@
+ALTER TYPE "public"."admin_audit_action"
+ADD VALUE IF NOT EXISTS 'USER_ACCESS_DEACTIVATED';
+
+ALTER TYPE "public"."admin_audit_action"
+ADD VALUE IF NOT EXISTS 'USER_LOGIN_REMOVED';
+
+ALTER TYPE "public"."admin_audit_action"
+ADD VALUE IF NOT EXISTS 'USER_ACCOUNTS_CLOSED';

@@ -12,14 +12,25 @@ import styles from "../admin.module.css";
 
 type ManagedAccount = {
   id: string;
-  accountNumberLastFour: string;
+  accountNumber: string;
   accountType: string;
   currency: string;
   balance: string;
+  spendingLimit: string | null;
+  rewardPoints: string;
+  homeLoanBalance: string;
+  cashCardBalance: string;
+  autoLoanBalance: string;
+  spent: string;
+  percentUsage: string | null;
   status: string;
+  statusReason: string | null;
   verificationStatus: string;
   transferAccess: boolean;
+  hasVerificationDocument: boolean;
   isDemo: boolean;
+  createdAt: string;
+  updatedAt: string;
 };
 
 type AdjustmentNotification = {
@@ -39,6 +50,7 @@ type AdjustmentNotification = {
 type UserDetails = {
   user: {
     id: string;
+    loginId: string;
     firstName: string;
     lastName: string;
     countryCode: string | null;
@@ -49,6 +61,10 @@ type UserDetails = {
     city: string | null;
     address: string | null;
     zipCode: string | null;
+    dateOfBirth: string | null;
+    profileImageOnFile: boolean;
+    createdAt: string;
+    updatedAt: string;
     accounts: ManagedAccount[];
   };
   email: string | null;
@@ -56,10 +72,52 @@ type UserDetails = {
     failedLoginCount: number;
     lockedAt: string | null;
     lockReason: string | null;
+    lastCountryCode: string | null;
   };
+  auditLogs: Array<{
+    action: string;
+    changedFields: string | null;
+    reason: string;
+    createdAt: string;
+  }>;
   emailConfigured: boolean;
+  supabaseAdminConfigured: boolean;
   adjustmentNotifications: AdjustmentNotification[];
 };
+
+type AccountAction = "deactivate" | "remove_login" | "close_accounts";
+
+const accountActionCopy: Record<
+  AccountAction,
+  { label: string; description: string; confirmation: string }
+> = {
+  deactivate: {
+    label: "1. Deactivate sign-in (reversible)",
+    description:
+      "Blocks sign-in while retaining the profile, accounts, and financial history.",
+    confirmation: "DEACTIVATE",
+  },
+  remove_login: {
+    label: "2. Remove sign-in identity",
+    description:
+      "Permanently removes the Supabase login. The profile, accounts, and financial history remain.",
+    confirmation: "REMOVE LOGIN",
+  },
+  close_accounts: {
+    label: "3. Remove sign-in and close accounts",
+    description:
+      "Permanently removes the login and closes linked accounts. Financial and audit history is retained.",
+    confirmation: "CLOSE ACCOUNTS",
+  },
+};
+
+function isAccountAction(value: string): value is AccountAction {
+  return (
+    value === "deactivate" ||
+    value === "remove_login" ||
+    value === "close_accounts"
+  );
+}
 
 const profileFields = [
   ["firstName", "First name"],
@@ -91,6 +149,8 @@ export default function ManagementModal({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
+  const [accountAction, setAccountAction] =
+    useState<AccountAction>("deactivate");
 
   const loadUser = useCallback(async () => {
     const response = await fetch(
@@ -131,7 +191,6 @@ export default function ManagementModal({
 
     return () => {
       active = false;
-      if (dialog?.open) dialog.close();
     };
   }, [router, userId]);
 
@@ -337,6 +396,58 @@ export default function ManagementModal({
     }
   }
 
+  async function applyAccountAction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const action = form.get("action");
+    const reason = form.get("reason");
+    const confirmation = form.get("confirmation");
+
+    if (typeof action !== "string" || !isAccountAction(action)) {
+      setError("Choose a supported account action.");
+      return;
+    }
+
+    setBusy("account-action");
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `/api/admin/users/${encodeURIComponent(userId)}`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action, reason, confirmation }),
+        },
+      );
+      const result = (await response.json()) as { error?: string };
+
+      if (!response.ok) {
+        throw new Error(result.error ?? "Could not apply this account action.");
+      }
+
+      try {
+        await refreshAll();
+      } catch {
+        setError(
+          "The action was applied and the user was notified, but the management view could not refresh.",
+        );
+        return;
+      }
+
+      onClose();
+    } catch (actionError) {
+      setError(
+        actionError instanceof Error
+          ? actionError.message
+          : "Could not apply this account action.",
+      );
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function refreshAll() {
     await loadUser();
     await onUpdated();
@@ -344,7 +455,6 @@ export default function ManagementModal({
 
   const close = () => {
     dialogRef.current?.close();
-    onClose();
   };
 
   return (
@@ -392,10 +502,63 @@ export default function ManagementModal({
             <section className={styles.modalSection}>
               <div className={styles.panelHeading}>
                 <div>
+                  <h3>User details</h3>
+                  <p>Profile identifiers, contact details, and account history.</p>
+                </div>
+              </div>
+              <dl className={styles.detailGrid}>
+                <Detail label="User ID" value={data.user.id} />
+                <Detail label="Login ID" value={data.user.loginId} />
+                <Detail label="Email" value={data.email ?? "Not available"} />
+                <Detail
+                  label="Date of birth"
+                  value={data.user.dateOfBirth ?? "Not provided"}
+                />
+                <Detail
+                  label="Profile photo"
+                  value={data.user.profileImageOnFile ? "On file" : "Not provided"}
+                />
+                <Detail
+                  label="Profile created"
+                  value={formatDate(data.user.createdAt)}
+                />
+                <Detail
+                  label="Profile last updated"
+                  value={formatDate(data.user.updatedAt)}
+                />
+                <Detail
+                  label="Sign-in status"
+                  value={
+                    data.security.lockReason === "ADMIN_LOGIN_REMOVED"
+                      ? "Login removed"
+                      : data.security.lockReason === "ADMIN_ACCOUNTS_CLOSED"
+                        ? "Accounts closed"
+                        : data.security.lockedAt
+                          ? "Locked"
+                          : "Unlocked"
+                  }
+                />
+                <Detail
+                  label="Failed sign-in attempts"
+                  value={String(data.security.failedLoginCount)}
+                />
+                <Detail
+                  label="Last sign-in country"
+                  value={data.security.lastCountryCode ?? "Not recorded"}
+                />
+              </dl>
+            </section>
+
+            <section className={styles.modalSection}>
+              <div className={styles.panelHeading}>
+                <div>
                   <h3>Profile details</h3>
                   <p>Changes require a reason and are added to the audit log.</p>
                 </div>
-                {data.security.lockedAt && (
+                {data.security.lockedAt &&
+                  !["ADMIN_LOGIN_REMOVED", "ADMIN_ACCOUNTS_CLOSED"].includes(
+                    data.security.lockReason ?? "",
+                  ) && (
                   <button
                     className={styles.secondaryButton}
                     disabled={busy !== ""}
@@ -404,7 +567,7 @@ export default function ManagementModal({
                   >
                     Unlock sign-in
                   </button>
-                )}
+                  )}
               </div>
               {data.security.lockedAt && (
                 <p className={styles.lockNotice}>
@@ -461,8 +624,8 @@ export default function ManagementModal({
                       <div className={styles.accountSummary}>
                         <div>
                           <h3>
-                            {account.accountType.toLowerCase()} · ending{" "}
-                            {account.accountNumberLastFour}
+                            {account.accountType.toLowerCase()} · Account{" "}
+                            {account.accountNumber}
                           </h3>
                           <p>
                             {account.isDemo ? "Demo account" : "Non-demo account"}{" "}
@@ -474,6 +637,80 @@ export default function ManagementModal({
                           <StatusBadge value={account.verificationStatus} />
                         </div>
                       </div>
+                      <dl className={styles.detailGrid}>
+                        <Detail
+                          label="Account ID"
+                          value={account.accountNumber}
+                        />
+                        <Detail
+                          label="Account record ID"
+                          value={account.id}
+                        />
+                        <Detail
+                          label="Spending limit"
+                          value={
+                            account.spendingLimit === null
+                              ? "Not set"
+                              : `${account.currency} ${account.spendingLimit}`
+                          }
+                        />
+                        <Detail
+                          label="Reward points"
+                          value={account.rewardPoints}
+                        />
+                        <Detail
+                          label="Home loan balance"
+                          value={`${account.currency} ${account.homeLoanBalance}`}
+                        />
+                        <Detail
+                          label="Cash card balance"
+                          value={`${account.currency} ${account.cashCardBalance}`}
+                        />
+                        <Detail
+                          label="Auto loan balance"
+                          value={`${account.currency} ${account.autoLoanBalance}`}
+                        />
+                        <Detail
+                          label="Spent"
+                          value={`${account.currency} ${account.spent}`}
+                        />
+                        <Detail
+                          label="Usage"
+                          value={
+                            account.percentUsage === null
+                              ? "Not recorded"
+                              : `${account.percentUsage}%`
+                          }
+                        />
+                        <Detail
+                          label="Transfer access"
+                          value={account.transferAccess ? "Enabled" : "Disabled"}
+                        />
+                        <Detail
+                          label="Verification document"
+                          value={
+                            account.hasVerificationDocument
+                              ? "On file"
+                              : "Not provided"
+                          }
+                        />
+                        <Detail
+                          label="Account mode"
+                          value={account.isDemo ? "Demo" : "Non-demo"}
+                        />
+                        <Detail
+                          label="Status reason"
+                          value={account.statusReason ?? "None"}
+                        />
+                        <Detail
+                          label="Account created"
+                          value={formatDate(account.createdAt)}
+                        />
+                        <Detail
+                          label="Account last updated"
+                          value={formatDate(account.updatedAt)}
+                        />
+                      </dl>
                       <form
                         className={styles.reviewForm}
                         key={`${account.id}-${account.status}-${account.verificationStatus}`}
@@ -633,6 +870,119 @@ export default function ManagementModal({
                 </ul>
               )}
             </section>
+
+            <section className={styles.modalSection}>
+              <div className={styles.panelHeading}>
+                <div>
+                  <h3>Recent admin activity</h3>
+                  <p>Latest audited profile and account changes.</p>
+                </div>
+              </div>
+              {data.auditLogs.length === 0 ? (
+                <p className={styles.emptyState}>No admin activity recorded.</p>
+              ) : (
+                <ul className={styles.notificationList}>
+                  {data.auditLogs.map((entry, index) => (
+                    <li key={`${entry.createdAt}-${entry.action}-${index}`}>
+                      <div>
+                        <strong>{entry.action.replaceAll("_", " ").toLowerCase()}</strong>
+                        <span>
+                          {entry.changedFields ?? "Account status or balance updated"}
+                        </span>
+                        <span>Reason: {entry.reason}</span>
+                      </div>
+                      <time dateTime={entry.createdAt}>
+                        {formatDate(entry.createdAt)}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className={`${styles.modalSection} ${styles.accountActionSection}`}>
+              <div className={styles.panelHeading}>
+                <div>
+                  <h3>Account actions</h3>
+                  <p>
+                    Choose an action, enter a reason, then confirm. The user is
+                    notified by email before access changes.
+                  </p>
+                </div>
+              </div>
+              <form className={styles.accountActionForm} onSubmit={applyAccountAction}>
+                <label className={styles.loginField}>
+                  <span>Choose an action</span>
+                  <select
+                    name="action"
+                    onChange={(event) => {
+                      if (isAccountAction(event.target.value)) {
+                        setAccountAction(event.target.value);
+                      }
+                    }}
+                    value={accountAction}
+                  >
+                    {Object.entries(accountActionCopy).map(([value, details]) => (
+                      <option key={value} value={value}>
+                        {details.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className={styles.actionDescription}>
+                  {accountActionCopy[accountAction].description}
+                </p>
+                {!data.email && (
+                  <p className={styles.inlineNotice}>
+                    No user email is available; no action can be applied without
+                    notifying the affected user.
+                  </p>
+                )}
+                {!data.emailConfigured && (
+                  <p className={styles.inlineNotice}>
+                    Configure Resend email delivery before applying account
+                    actions.
+                  </p>
+                )}
+                {accountAction !== "deactivate" &&
+                  !data.supabaseAdminConfigured && (
+                    <p className={styles.inlineNotice}>
+                      Set SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY on the
+                      server to remove a login identity.
+                    </p>
+                  )}
+                <label className={styles.loginField}>
+                  <span>Reason for this action</span>
+                  <textarea maxLength={500} minLength={8} name="reason" required />
+                </label>
+                <label className={styles.loginField}>
+                  <span>
+                    Type {accountActionCopy[accountAction].confirmation} to
+                    confirm
+                  </span>
+                  <input
+                    autoComplete="off"
+                    name="confirmation"
+                    required
+                  />
+                </label>
+                <button
+                  className={styles.dangerButton}
+                  disabled={
+                    busy !== "" ||
+                    !data.email ||
+                    !data.emailConfigured ||
+                    (accountAction !== "deactivate" &&
+                      !data.supabaseAdminConfigured)
+                  }
+                  type="submit"
+                >
+                  {busy === "account-action"
+                    ? "Applying..."
+                    : "Apply account action"}
+                </button>
+              </form>
+            </section>
           </>
         )}
       </div>
@@ -645,6 +995,15 @@ function StatusBadge({ value }: { value: string }) {
     <span className={`${styles.statusBadge} ${styles[`status${value}`] ?? ""}`}>
       {value.toLowerCase()}
     </span>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div className={styles.detailItem}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
   );
 }
 
