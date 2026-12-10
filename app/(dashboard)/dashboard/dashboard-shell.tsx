@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import DashboardModal from "./dashboard-modal";
+import DashboardIcon, { type DashboardIconName } from "./dashboard-icon";
+import { ListingSkeleton } from "./dashboard-skeleton";
 import SupportPanel from "./support-panel";
 import styles from "./dashboard.module.css";
 
@@ -30,17 +32,38 @@ type DashboardSummary = {
   accounts: Account[];
 };
 
-const navigation = [
-  { href: "/dashboard", label: "Overview", section: "My account" },
-  { href: "/dashboard/transactions", label: "Transactions" },
-  { href: "/dashboard/recipients", label: "Recipients" },
-  { href: "/dashboard/cards", label: "Cards" },
-  { href: "/dashboard/loans", label: "Apply for a loan", section: "Services" },
-  { href: "/dashboard/support", label: "Support" },
-  { href: "/dashboard/settings", label: "Settings", section: "Security" },
+type ModalKind = "funding" | "transfer" | "support";
+type NavigationItem =
+  | {
+      kind: "link";
+      href: string;
+      label: string;
+      icon: DashboardIconName;
+      section?: string;
+    }
+  | {
+      kind: "action";
+      modal: "funding" | "transfer";
+      label: string;
+      icon: DashboardIconName;
+      section?: string;
+    };
+
+const navigation: NavigationItem[] = [
+  { kind: "link", href: "/dashboard", label: "Overview", section: "My account", icon: "overview" },
+  { kind: "link", href: "/dashboard/transactions", label: "Transactions", icon: "transactions" },
+  { kind: "link", href: "/dashboard/recipients", label: "Recipients", icon: "recipients" },
+  { kind: "link", href: "/dashboard/cards", label: "Cards", icon: "cards" },
+  { kind: "action", modal: "transfer", label: "Send money", section: "Transfer", icon: "send" },
+  { kind: "action", modal: "funding", label: "Add money", icon: "add" },
+  { kind: "link", href: "/dashboard/support", label: "Support", icon: "support" },
+  { kind: "link", href: "/dashboard/loans", label: "Apply for a loan", section: "Others", icon: "loan" },
+  { kind: "link", href: "/dashboard/settings", label: "Settings", icon: "settings" },
   {
+    kind: "link",
     href: "/dashboard/two-factor-authentication",
     label: "Two-factor authentication",
+    icon: "security",
   },
 ];
 
@@ -49,6 +72,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const router = useRouter();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
+  const [recipientsLoading, setRecipientsLoading] = useState(false);
   const [modal, setModal] = useState<"funding" | "transfer" | "support" | null>(null);
   const [profileMenuPath, setProfileMenuPath] = useState<string | null>(null);
   const [mobileNavPath, setMobileNavPath] = useState<string | null>(null);
@@ -83,6 +107,19 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   }, [loadSummary]);
 
   useEffect(() => {
+    function handleOpenModal(event: Event) {
+      if (!(event instanceof CustomEvent)) return;
+      const kind = event.detail as ModalKind;
+      if (kind === "funding" || kind === "transfer" || kind === "support") {
+        openModal(kind);
+      }
+    }
+
+    window.addEventListener("dashboard:open-modal", handleOpenModal);
+    return () => window.removeEventListener("dashboard:open-modal", handleOpenModal);
+  }, []);
+
+  useEffect(() => {
     if (modal !== "transfer") return;
     let active = true;
 
@@ -100,6 +137,9 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       })
       .catch(() => {
         if (active) setModalError("Could not load recipients. Close the dialog and try again.");
+      })
+      .finally(() => {
+        if (active) setRecipientsLoading(false);
       });
 
     return () => {
@@ -109,6 +149,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
 
   function openModal(kind: "funding" | "transfer" | "support") {
     setModalError("");
+    setRecipientsLoading(kind === "transfer");
     setModal(kind);
   }
 
@@ -211,33 +252,53 @@ export default function DashboardShell({ children }: { children: React.ReactNode
         <p className={styles.sidebarSection}>My account</p>
         <nav className={styles.sidebarNav}>
           {navigation.map((item) => (
-            <div key={item.href}>
+            <div key={item.kind === "link" ? item.href : item.modal}>
               {item.section && item.section !== "My account" && (
                 <p className={styles.sidebarSection}>{item.section}</p>
               )}
-              <Link
-                aria-current={pathname === item.href ? "page" : undefined}
-                className={`${styles.navLink} ${pathname === item.href ? styles.navLinkActive : ""}`}
-                href={item.href}
-                onClick={() => setMobileNavPath(null)}
-              >
-                <span aria-hidden="true" className={styles.navDot} />
-                {item.label}
-              </Link>
+              {item.kind === "link" ? (
+                <Link
+                  aria-current={pathname === item.href ? "page" : undefined}
+                  className={`${styles.navLink} ${pathname === item.href ? styles.navLinkActive : ""}`}
+                  href={item.href}
+                  onClick={() => setMobileNavPath(null)}
+                >
+                  <span className={styles.navIcon}>
+                    <DashboardIcon name={item.icon} />
+                  </span>
+                  {item.label}
+                </Link>
+              ) : (
+                <button
+                  className={styles.navLink}
+                  onClick={() => {
+                    setMobileNavPath(null);
+                    openModal(item.modal);
+                  }}
+                  type="button"
+                >
+                  <span className={styles.navIcon}>
+                    <DashboardIcon name={item.icon} />
+                  </span>
+                  {item.label}
+                </button>
+              )}
             </div>
           ))}
         </nav>
-        <div className={styles.sidebarActions}>
-          <button onClick={() => openModal("transfer")} type="button">
-            Send money
-          </button>
-          <button onClick={() => openModal("funding")} type="button">
-            Add money
+        <div className={styles.sidebarFooter}>
+          <p className={styles.sidebarFootnote}>
+            Demo actions only record simulated ledger activity.
+          </p>
+          <button
+            className={styles.sidebarLogout}
+            onClick={() => void signOut()}
+            type="button"
+          >
+            <DashboardIcon name="logout" />
+            Sign out
           </button>
         </div>
-        <p className={styles.sidebarFootnote}>
-          Demo actions only record simulated ledger activity.
-        </p>
       </aside>
 
       <div className={styles.dashboardWorkspace}>
@@ -255,7 +316,9 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           </button>
           <div className={styles.topbarTitle}>
             <span>Personal banking</span>
-            <strong>{navigation.find((item) => item.href === pathname)?.label ?? "Dashboard"}</strong>
+            <strong>
+              {navigation.find((item) => item.kind === "link" && item.href === pathname)?.label ?? "Dashboard"}
+            </strong>
           </div>
           <div className={styles.topbarActions}>
             <button
@@ -275,7 +338,6 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                 type="button"
               >
                 <span className={styles.profileAvatar}>{initials}</span>
-                <span className={styles.profileChevron} aria-hidden="true">⌄</span>
               </button>
               {menuOpen && (
                 <div className={styles.profileMenu} role="menu">
@@ -394,14 +456,22 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                   </label>
                   <label className={styles.field}>
                     <span>Recipient</span>
-                    <select name="recipientId" required>
-                      <option value="">Select a recipient</option>
-                      {recipients.map((recipient) => (
-                        <option key={recipient.id} value={recipient.id}>
-                          {recipient.accountHolderName} ···· {recipient.accountNumberLastFour}
-                        </option>
-                      ))}
-                    </select>
+                    {recipientsLoading ? (
+                      <ListingSkeleton
+                        label="recipients"
+                        rows={1}
+                        showBrandLoader={false}
+                      />
+                    ) : (
+                      <select name="recipientId" required>
+                        <option value="">Select a recipient</option>
+                        {recipients.map((recipient) => (
+                          <option key={recipient.id} value={recipient.id}>
+                            {recipient.accountHolderName} •••• {recipient.accountNumberLastFour}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </label>
                   <label className={styles.field}>
                     <span>Transfer method</span>
@@ -427,7 +497,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                     <span>Transaction description</span>
                     <input maxLength={255} name="description" placeholder="Optional" />
                   </label>
-                  {recipients.length === 0 && (
+                  {!recipientsLoading && !modalError && recipients.length === 0 && (
                     <p className={styles.inlineNotice}>
                       Add a recipient before sending money.{" "}
                       <Link href="/dashboard/recipients" onClick={() => setModal(null)}>
@@ -450,6 +520,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                   className={styles.buttonPrimary}
                   disabled={
                     busy ||
+                    recipientsLoading ||
                     !summary?.demoActionsEnabled ||
                     activeAccounts.length === 0 ||
                     (modal === "transfer" && recipients.length === 0)

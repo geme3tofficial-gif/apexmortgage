@@ -8,6 +8,7 @@ import {
   type FormEvent,
 } from "react";
 import { useRouter } from "next/navigation";
+import { ListingSkeleton } from "../dashboard-skeleton";
 import styles from "../dashboard.module.css";
 
 type LoanApplication = {
@@ -23,6 +24,8 @@ export default function LoansPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [maximumBirthDate, setMaximumBirthDate] = useState<string | null>(null);
 
   useEffect(() => {
@@ -43,6 +46,8 @@ export default function LoansPage() {
     };
     if (!response.ok) throw new Error(result.error ?? "Could not load loan requests.");
     setApplications(result.applications ?? []);
+    setLoaded(true);
+    setLoading(false);
   }, [router]);
 
   useEffect(() => {
@@ -51,6 +56,7 @@ export default function LoansPage() {
         setError(
           loadError instanceof Error ? loadError.message : "Could not load loan requests.",
         );
+        setLoading(false);
       });
     };
     refresh();
@@ -187,11 +193,15 @@ export default function LoansPage() {
         </form>
       </section>
 
-      <section className={styles.listPanel}>
+      <section aria-busy={loading} className={styles.listPanel}>
         <div className={styles.listPanelHeader}>
           <h2>Your loan requests</h2>
         </div>
-        {applications.length === 0 ? (
+        {loading ? (
+          <ListingSkeleton label="loan requests" rows={3} />
+        ) : !loaded ? (
+          <p className={styles.emptyState}>Loan requests could not be loaded.</p>
+        ) : applications.length === 0 ? (
           <p className={styles.emptyState}>No loan requests yet.</p>
         ) : (
           <div className={styles.dataList}>

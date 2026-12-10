@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import DashboardModal from "../dashboard-modal";
+import { ListingSkeleton } from "../dashboard-skeleton";
 import styles from "../dashboard.module.css";
 
 type Recipient = {
@@ -24,6 +25,8 @@ export default function RecipientsPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
 
   const loadRecipients = useCallback(async () => {
     const response = await fetch("/api/account/recipients", { cache: "no-store" });
@@ -37,6 +40,8 @@ export default function RecipientsPage() {
     };
     if (!response.ok) throw new Error(result.error ?? "Could not load recipients.");
     setRecipients(result.recipients ?? []);
+    setLoaded(true);
+    setLoading(false);
   }, [router]);
 
   useEffect(() => {
@@ -45,6 +50,7 @@ export default function RecipientsPage() {
         setError(
           loadError instanceof Error ? loadError.message : "Could not load recipients.",
         );
+        setLoading(false);
       });
     };
     refresh();
@@ -157,8 +163,12 @@ export default function RecipientsPage() {
         />
       </div>
 
-      <section aria-label="Saved recipients" className={styles.listPanel}>
-        {filteredRecipients.length === 0 ? (
+      <section aria-busy={loading} aria-label="Saved recipients" className={styles.listPanel}>
+        {loading ? (
+          <ListingSkeleton label="saved recipients" rows={4} />
+        ) : !loaded ? (
+          <p className={styles.emptyState}>Saved recipients could not be loaded.</p>
+        ) : filteredRecipients.length === 0 ? (
           <p className={styles.emptyState}>
             {recipients.length === 0
               ? "You have not added any recipients yet."
@@ -174,7 +184,7 @@ export default function RecipientsPage() {
                 </div>
                 <div>
                   <small>Routing ending {recipient.routingNumberLastFour}</small>
-                  <small>Account ending {recipient.accountNumberLastFour}</small>
+                  <small>•••• {recipient.accountNumberLastFour}</small>
                 </div>
                 <button
                   className={styles.buttonSecondary}

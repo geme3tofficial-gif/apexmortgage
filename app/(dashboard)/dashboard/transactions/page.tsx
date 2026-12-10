@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ListingSkeleton } from "../dashboard-skeleton";
 import styles from "../dashboard.module.css";
 
 type Transaction = {
@@ -71,7 +72,7 @@ export default function TransactionsPage() {
 
   function exportTransactions() {
     const rows = [
-      ["Date", "Type", "Description", "Direction", "Amount", "Currency", "Account ending"],
+      ["Date", "Type", "Description", "Direction", "Amount", "Currency", "Account number"],
       ...transactions.flatMap((transaction) =>
         transaction.entries.map((entry) => [
           transaction.createdAt,
@@ -80,7 +81,7 @@ export default function TransactionsPage() {
           entry.direction,
           entry.amount,
           entry.currency,
-          entry.accountNumberLastFour,
+          `•••• ${entry.accountNumberLastFour}`,
         ]),
       ),
     ];
@@ -145,10 +146,12 @@ export default function TransactionsPage() {
         </select>
       </div>
 
-      <section aria-label="Transaction list" className={styles.listPanel}>
+      <section aria-busy={loading} aria-label="Transaction list" className={styles.listPanel}>
         {error && <p className={styles.alert} role="alert">{error}</p>}
         {loading ? (
-          <p className={styles.emptyState}>Loading transactions...</p>
+          <ListingSkeleton label="transactions" rows={6} />
+        ) : error ? (
+          <p className={styles.emptyState}>Transactions are unavailable until they can be loaded.</p>
         ) : transactions.length === 0 ? (
           <p className={styles.emptyState}>No transactions match these filters.</p>
         ) : (
@@ -168,7 +171,7 @@ export default function TransactionsPage() {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}{" "}
-                      · account ending {entry.accountNumberLastFour}
+                      · •••• {entry.accountNumberLastFour}
                     </small>
                   ))}
                 </div>

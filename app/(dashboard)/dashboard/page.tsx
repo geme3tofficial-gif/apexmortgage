@@ -9,6 +9,8 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
+import DashboardIcon from "./dashboard-icon";
+import { DashboardOverviewSkeleton } from "./dashboard-skeleton";
 import styles from "./dashboard.module.css";
 
 type DashboardData = {
@@ -21,6 +23,13 @@ type DashboardData = {
     accountType: string;
     currency: string;
     balance: string;
+    spendingLimit: string | null;
+    rewardPoints: string;
+    homeLoanBalance: string;
+    cashCardBalance: string;
+    autoLoanBalance: string;
+    spent: string;
+    percentUsage: string | null;
     status: string;
     verificationStatus: string;
     transferAccess: boolean;
@@ -114,21 +123,24 @@ export default function CustomerDashboardPage() {
   }, [chartCurrency, currentTime, data?.spendingByMonth]);
   const maxSpending = Math.max(...monthlySpending.map((item) => item.amount), 1);
   const currentSpending = monthlySpending[monthlySpending.length - 1]?.amount ?? 0;
-  const balancesByCurrency = new Map<string, number>();
-  data?.accounts.forEach((account) => {
-    balancesByCurrency.set(
-      account.currency,
-      (balancesByCurrency.get(account.currency) ?? 0) + Number(account.balance),
-    );
-  });
+  const primaryAccount =
+    data?.accounts.find((account) => account.status === "ACTIVE") ??
+    data?.accounts[0] ??
+    null;
+  const rewardPoints =
+    data?.accounts.reduce((total, account) => total + Number(account.rewardPoints), 0) ?? 0;
+  const spendingLimit = Number(primaryAccount?.spendingLimit ?? 0);
+  const derivedUsage =
+    spendingLimit > 0 ? (Number(primaryAccount?.spent ?? 0) / spendingLimit) * 100 : 0;
+  const spendingUsage = Number(primaryAccount?.percentUsage ?? derivedUsage);
+  const spendingUsageWidth = Math.min(100, Math.max(0, spendingUsage));
 
   if (!data) {
     return (
-      <main className={styles.page}>
-        <p className={error ? styles.alert : styles.emptyState} role={error ? "alert" : undefined}>
-          {error || "Loading your dashboard..."}
-        </p>
-        {error && (
+      <main aria-busy={!error} className={styles.page}>
+        {error ? (
+          <>
+            <p className={styles.alert} role="alert">{error}</p>
           <button
             className={styles.buttonPrimary}
             onClick={() => void loadDashboard()}
@@ -136,6 +148,9 @@ export default function CustomerDashboardPage() {
           >
             Retry
           </button>
+          </>
+        ) : (
+          <DashboardOverviewSkeleton />
         )}
       </main>
     );
@@ -143,13 +158,17 @@ export default function CustomerDashboardPage() {
 
   return (
     <main className={styles.page}>
-      <section className={styles.welcome}>
-        <p className={styles.eyebrow}>Your account overview</p>
-        <h1>Good day, {data.user.firstName}</h1>
-        <p>Here is a clear view of your accounts, recent activity, and spending.</p>
-        <p className={styles.userIdNote}>
-          Your User ID: <strong>{data.user.loginId}</strong>
-          <span>Use this number the next time you sign in.</span>
+      <section className={styles.overviewWelcome}>
+        <div>
+          <p className={styles.eyebrow}>My account</p>
+          <h1>{getGreeting(currentTime)}, {data.user.firstName}</h1>
+          <p>
+            Apex Mortgage Rewards{" "}
+            <strong>{rewardPoints.toLocaleString("en-US", { maximumFractionDigits: 2 })} points</strong>
+          </p>
+        </div>
+        <p className={styles.overviewLoginId}>
+          User ID <strong>{data.user.loginId}</strong>
         </p>
       </section>
 
@@ -166,23 +185,209 @@ export default function CustomerDashboardPage() {
       )}
       {error && <p className={styles.alert} role="alert">{error}</p>}
 
-      <section aria-label="Account summary" className={styles.summaryGrid}>
-        {Array.from(balancesByCurrency.entries()).map(([currency, balance]) => (
-          <article className={styles.summaryCard} key={currency}>
-            <span className={styles.summaryLabel}>Total balance · {currency}</span>
-            <strong className={styles.summaryValue}>{formatMoney(balance, currency)}</strong>
-          </article>
-        ))}
-        <article className={styles.summaryCard}>
-          <span className={styles.summaryLabel}>Linked accounts</span>
-          <strong className={styles.summaryValue}>{data.accounts.length}</strong>
-        </article>
-        <article className={styles.summaryCard}>
-          <span className={styles.summaryLabel}>Spending this month</span>
-          <strong className={styles.summaryValue}>
-            {formatMoney(currentSpending, chartCurrency)}
-          </strong>
-        </article>
+      {primaryAccount ? (
+        <>
+          <section aria-label="Primary account" className={styles.overviewAccountCard}>
+            <div className={styles.overviewAccountDetails}>
+              <div className={styles.overviewAccountHeader}>
+                <div>
+                  <p className={styles.overviewAccountLabel}>
+                    {primaryAccount.accountType.replaceAll("_", " ")}
+                  </p>
+                  <span className={styles.overviewAccountNumber}>
+                    •••• {primaryAccount.accountNumberLastFour}
+                  </span>
+                </div>
+                <span className={styles.badge}>{primaryAccount.status.toLowerCase()}</span>
+              </div>
+              <p className={styles.overviewBalanceLabel}>Available balance</p>
+              <p className={styles.overviewBalance}>
+                {formatMoney(Number(primaryAccount.balance), primaryAccount.currency)}
+              </p>
+              {spendingLimit > 0 && (
+                <div className={styles.spendingLimit}>
+                  <div className={styles.spendingLimitText}>
+                    <span>Spending limit</span>
+                    <strong>{formatMoney(spendingLimit, primaryAccount.currency)}</strong>
+                  </div>
+                  <div
+                    aria-label={`${spendingUsage.toFixed(1)}% of spending limit used`}
+                    className={styles.spendingTrack}
+                    role="img"
+                  >
+                    <span style={{ width: `${spendingUsageWidth}%` }} />
+                  </div>
+                  <span className={styles.spendingUsage}>{spendingUsage.toFixed(1)}% used</span>
+                </div>
+              )}
+              <p className={styles.verification}>
+                Verification: {primaryAccount.verificationStatus.toLowerCase()}
+              </p>
+            </div>
+            <div aria-hidden="true" className={styles.overviewBankCard}>
+              <div className={styles.overviewBankCardTop}>
+                <span>Apex Mortgage</span>
+                <span className={styles.overviewCardChip} />
+              </div>
+              <span className={styles.overviewCardNumber}>
+                •••• &nbsp; •••• &nbsp; •••• &nbsp; {primaryAccount.accountNumberLastFour}
+              </span>
+              <span className={styles.overviewCardType}>ACCOUNT</span>
+            </div>
+          </section>
+
+          <section aria-label="Account balances" className={styles.overviewMetrics}>
+            <article className={styles.overviewMetric}>
+              <span>Home loan</span>
+              <strong>{formatMoney(Number(primaryAccount.homeLoanBalance), primaryAccount.currency)}</strong>
+              <small>Outstanding principal balance</small>
+            </article>
+            <article className={styles.overviewMetric}>
+              <span>Cash card balance</span>
+              <strong>{formatMoney(Number(primaryAccount.cashCardBalance), primaryAccount.currency)}</strong>
+              <small>Outstanding balance</small>
+            </article>
+            <article className={styles.overviewMetric}>
+              <span>Auto loan</span>
+              <strong>{formatMoney(Number(primaryAccount.autoLoanBalance), primaryAccount.currency)}</strong>
+              <small>Outstanding principal balance</small>
+            </article>
+            <article className={styles.overviewMetric}>
+              <span>Spent</span>
+              <strong>{formatMoney(Number(primaryAccount.spent), primaryAccount.currency)}</strong>
+              <small>Account spending</small>
+            </article>
+          </section>
+        </>
+      ) : (
+        <section className={styles.listPanel}>
+          <p className={styles.emptyState}>No accounts are linked to your profile.</p>
+        </section>
+      )}
+
+      <section aria-labelledby="quick-actions-title" className={styles.overviewPanel}>
+        <div className={styles.overviewPanelHeader}>
+          <div>
+            <p className={styles.eyebrow}>Move money</p>
+            <h2 id="quick-actions-title">Pay &amp; transfer</h2>
+          </div>
+        </div>
+        <div className={styles.overviewActionGrid}>
+          <button
+            className={styles.overviewAction}
+            onClick={() => openDashboardModal("transfer")}
+            type="button"
+          >
+            <span className={styles.overviewActionIcon}><DashboardIcon name="send" /></span>
+            <strong>Send money</strong>
+          </button>
+          <button
+            className={styles.overviewAction}
+            onClick={() => openDashboardModal("funding")}
+            type="button"
+          >
+            <span className={styles.overviewActionIcon}><DashboardIcon name="add" /></span>
+            <strong>Add money</strong>
+          </button>
+          <Link className={styles.overviewAction} href="/dashboard/recipients">
+            <span className={styles.overviewActionIcon}><DashboardIcon name="recipients" /></span>
+            <strong>Recipients</strong>
+          </Link>
+          <Link className={styles.overviewAction} href="/dashboard/support">
+            <span className={styles.overviewActionIcon}><DashboardIcon name="support" /></span>
+            <strong>Support</strong>
+          </Link>
+        </div>
+      </section>
+
+      {data.accounts.length > 1 && (
+        <section aria-labelledby="other-accounts-title" className={styles.overviewPanel}>
+          <div className={styles.overviewPanelHeader}>
+            <div>
+              <p className={styles.eyebrow}>Your accounts</p>
+              <h2 id="other-accounts-title">Linked accounts</h2>
+            </div>
+          </div>
+          <div className={styles.overviewAccountList}>
+            {data.accounts
+              .filter((account) => account.id !== primaryAccount?.id)
+              .map((account) => (
+                <article className={styles.overviewAccountRow} key={account.id}>
+                  <div>
+                    <strong>{account.accountType.replaceAll("_", " ")} account</strong>
+                    <small>•••• {account.accountNumberLastFour}</small>
+                  </div>
+                  <strong>{formatMoney(Number(account.balance), account.currency)}</strong>
+                  <span className={styles.badge}>{account.status.toLowerCase()}</span>
+                </article>
+              ))}
+          </div>
+        </section>
+      )}
+
+      <section aria-labelledby="activity-title" className={styles.overviewPanel}>
+        <div className={styles.overviewPanelHeader}>
+          <div>
+            <p className={styles.eyebrow}>Ledger</p>
+            <h2 id="activity-title">Recent transactions</h2>
+          </div>
+          <Link className={styles.textLink} href="/dashboard/transactions">See all</Link>
+        </div>
+        {data.transactions.length === 0 ? (
+          <p className={styles.emptyState}>No recent transactions.</p>
+        ) : (
+          <div className={styles.overviewTableWrap}>
+            <table className={styles.overviewTable}>
+              <thead>
+                <tr>
+                  <th scope="col">Description</th>
+                  <th scope="col">Amount</th>
+                  <th scope="col">Account</th>
+                  <th scope="col">Reference</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Date &amp; time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.transactions.slice(0, 6).map((transaction) => {
+                  return (
+                    <tr key={transaction.id}>
+                      <td>
+                        <strong>{transaction.reason || transaction.type.replaceAll("_", " ").toLowerCase()}</strong>
+                        <small>{transaction.type.replaceAll("_", " ").toLowerCase()}</small>
+                      </td>
+                      <td>
+                        {transaction.entries.length === 0
+                          ? "—"
+                          : transaction.entries.map((entry, index) => (
+                              <small
+                                className={entry.direction === "CREDIT" ? styles.creditAmount : undefined}
+                                key={`${transaction.id}-amount-${index}`}
+                              >
+                                {entry.direction === "DEBIT" ? "−" : "+"}
+                                {formatMoney(Number(entry.amount), entry.currency)}
+                              </small>
+                            ))}
+                      </td>
+                      <td>
+                        {transaction.entries.length === 0
+                          ? "—"
+                          : transaction.entries.map((entry, index) => (
+                              <small key={`${transaction.id}-account-${index}`}>
+                                •••• {entry.accountNumberLastFour}
+                              </small>
+                            ))}
+                      </td>
+                      <td>{transaction.id.slice(0, 8).toUpperCase()}</td>
+                      <td><span className={styles.recordedPill}>Recorded</span></td>
+                      <td><time dateTime={transaction.createdAt}>{formatDate(transaction.createdAt)}</time></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section aria-labelledby="spending-title" className={styles.chartPanel}>
@@ -231,78 +436,8 @@ export default function CustomerDashboardPage() {
         </div>
         <p className={styles.chartCaption}>
           Spending is calculated from debit entries in your ledger and shown separately by account currency.
+          Current month total: {formatMoney(currentSpending, chartCurrency)}.
         </p>
-      </section>
-
-      <section aria-labelledby="accounts-title" className={styles.accountSection}>
-        <div className={styles.sectionHeading}>
-          <div>
-            <p className={styles.eyebrow}>Your accounts</p>
-            <h2 id="accounts-title">Accounts</h2>
-          </div>
-        </div>
-        <div className={styles.accountGrid}>
-          {data.accounts.length === 0 ? (
-            <article className={styles.card}>
-              <p className={styles.emptyState}>No accounts are linked to your profile.</p>
-            </article>
-          ) : data.accounts.map((account) => (
-            <article className={styles.card} key={account.id}>
-              <div className={styles.accountHeading}>
-                <div>
-                  <p className={styles.accountType}>{account.accountType.toLowerCase()} account</p>
-                  <p className={styles.accountNumber}>Ending in {account.accountNumberLastFour}</p>
-                </div>
-                <span className={styles.badge}>{account.status.toLowerCase()}</span>
-              </div>
-              <p className={styles.balanceLabel}>Available balance</p>
-              <p className={styles.balance}>
-                {formatMoney(Number(account.balance), account.currency)}
-              </p>
-              <p className={styles.verification}>
-                Verification: {account.verificationStatus.toLowerCase()}
-              </p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section aria-labelledby="activity-title" className={styles.listPanel}>
-        <div className={styles.listPanelHeader}>
-          <div>
-            <p className={styles.eyebrow}>Ledger</p>
-            <h2 id="activity-title">Recent activity</h2>
-          </div>
-          <Link className={styles.textLink} href="/dashboard/transactions">
-            See all
-          </Link>
-        </div>
-        {data.transactions.length === 0 ? (
-          <p className={styles.emptyState}>No recent transactions.</p>
-        ) : (
-          <div className={styles.dataList}>
-            {data.transactions.slice(0, 6).map((transaction) => (
-              <article className={styles.dataRow} key={transaction.id}>
-                <div>
-                  <strong>{transaction.type.replaceAll("_", " ").toLowerCase()}</strong>
-                  <small>{transaction.reason}</small>
-                </div>
-                <div>
-                  {transaction.entries.map((entry, index) => (
-                    <small key={`${transaction.id}-${index}`}>
-                      {entry.direction.toLowerCase()} · {entry.currency}{" "}
-                      {Number(entry.amount).toLocaleString("en-US", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })} ···· {entry.accountNumberLastFour}
-                    </small>
-                  ))}
-                </div>
-                <time dateTime={transaction.createdAt}>{formatDate(transaction.createdAt)}</time>
-              </article>
-            ))}
-          </div>
-        )}
       </section>
 
       <p className={styles.disclaimer}>
@@ -310,6 +445,18 @@ export default function CustomerDashboardPage() {
       </p>
     </main>
   );
+}
+
+function getGreeting(timestamp: number | null) {
+  if (timestamp === null) return "Good day";
+  const hour = new Date(timestamp).getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+function openDashboardModal(kind: "funding" | "transfer" | "support") {
+  window.dispatchEvent(new CustomEvent("dashboard:open-modal", { detail: kind }));
 }
 
 function formatMoney(value: number, currency: string) {

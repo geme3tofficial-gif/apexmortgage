@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import DashboardModal from "../dashboard-modal";
+import { ListingSkeleton } from "../dashboard-skeleton";
 import styles from "../dashboard.module.css";
 
 type CardType = "credit" | "debit";
@@ -50,6 +51,8 @@ export default function CardsPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
 
   const loadRequests = useCallback(async () => {
     const response = await fetch("/api/account/cards", { cache: "no-store" });
@@ -63,6 +66,8 @@ export default function CardsPage() {
     };
     if (!response.ok) throw new Error(result.error ?? "Could not load card requests.");
     setRequests(result.requests ?? []);
+    setLoaded(true);
+    setLoading(false);
   }, [router]);
 
   useEffect(() => {
@@ -71,6 +76,7 @@ export default function CardsPage() {
         setError(
           loadError instanceof Error ? loadError.message : "Could not load card requests.",
         );
+        setLoading(false);
       });
     };
     refresh();
@@ -166,11 +172,15 @@ export default function CardsPage() {
         ))}
       </section>
 
-      <section className={styles.listPanel}>
+      <section aria-busy={loading} className={styles.listPanel}>
         <div className={styles.listPanelHeader}>
           <h2>Your card requests</h2>
         </div>
-        {requests.length === 0 ? (
+        {loading ? (
+          <ListingSkeleton label="card requests" rows={3} />
+        ) : !loaded ? (
+          <p className={styles.emptyState}>Card requests could not be loaded.</p>
+        ) : requests.length === 0 ? (
           <p className={styles.emptyState}>You have no card requests.</p>
         ) : (
           <div className={styles.dataList}>

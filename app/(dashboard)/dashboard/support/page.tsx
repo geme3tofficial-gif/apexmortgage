@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ListingSkeleton } from "../dashboard-skeleton";
 import SupportPanel from "../support-panel";
 import styles from "../dashboard.module.css";
 
@@ -17,6 +18,8 @@ export default function SupportPage() {
   const router = useRouter();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
 
   const loadTickets = useCallback(async () => {
     const response = await fetch("/api/account/support", { cache: "no-store" });
@@ -30,6 +33,8 @@ export default function SupportPage() {
     };
     if (!response.ok) throw new Error(result.error ?? "Could not load support requests.");
     setTickets(result.tickets ?? []);
+    setLoaded(true);
+    setLoading(false);
   }, [router]);
 
   const refreshTickets = useCallback(() => {
@@ -39,6 +44,7 @@ export default function SupportPage() {
           ? loadError.message
           : "Could not load support requests.",
       );
+      setLoading(false);
     });
   }, [loadTickets]);
 
@@ -50,6 +56,7 @@ export default function SupportPage() {
             ? loadError.message
             : "Could not load support requests.",
         );
+        setLoading(false);
       });
     };
     refresh();
@@ -69,12 +76,16 @@ export default function SupportPage() {
         <SupportPanel onSubmitted={refreshTickets} />
       </section>
 
-      <section className={styles.listPanel}>
+      <section aria-busy={loading} className={styles.listPanel}>
         <div className={styles.listPanelHeader}>
           <h2>Your support requests</h2>
         </div>
         {error && <p className={styles.alert} role="alert">{error}</p>}
-        {tickets.length === 0 ? (
+        {loading ? (
+          <ListingSkeleton label="support requests" rows={3} />
+        ) : !loaded ? (
+          <p className={styles.emptyState}>Support requests could not be loaded.</p>
+        ) : tickets.length === 0 ? (
           <p className={styles.emptyState}>No support requests yet.</p>
         ) : (
           <div className={styles.dataList}>
