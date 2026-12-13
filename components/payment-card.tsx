@@ -49,14 +49,16 @@ export default function PaymentCard({
           <div className="payment-card-bottom-row">
             <span className="payment-card-number">•••• &nbsp; 4829</span>
             <div className="payment-card-footer">
-              <Image
-                alt=""
-                aria-hidden="true"
-                className="payment-card-network-logo"
-                height={64}
-                src="/images/card network pic/mastercard no-bg.png"
-                width={80}
-              />
+              <div aria-hidden="true" className="payment-card-network-lockup">
+                <Image
+                  alt=""
+                  className="payment-card-network-image"
+                  height={64}
+                  src="/images/card network pic/mastercard no-bg.png"
+                  width={80}
+                />
+                <span className="payment-card-network-name">MASTERCARD</span>
+              </div>
             </div>
           </div>
         </div>
