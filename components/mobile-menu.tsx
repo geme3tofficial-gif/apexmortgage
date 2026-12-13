@@ -99,9 +99,17 @@ export default function MobileMenu({ items }: { items: MenuItem[] }) {
             </Link>
           ))}
           <div className="mobile-menu-actions">
-            <Link href="/about" onClick={() => setIsOpen(false)}>About</Link>
             <Link
-              className="mobile-menu-action-link"
+              aria-current={pathname === "/about" ? "page" : undefined}
+              className="mobile-menu-about"
+              href="/about"
+              onClick={() => setIsOpen(false)}
+            >
+              About
+            </Link>
+            <Link
+              aria-current={pathname === "/contactus" ? "page" : undefined}
+              className="mobile-menu-action-link mobile-menu-contact"
               href="/contactus"
               onClick={() => setIsOpen(false)}
             >
@@ -109,14 +117,22 @@ export default function MobileMenu({ items }: { items: MenuItem[] }) {
               Contact us
             </Link>
             <Link
-              className="mobile-menu-action-link"
+              aria-current={pathname === "/login" ? "page" : undefined}
+              className="mobile-menu-action-link mobile-menu-login"
               href="/login"
               onClick={() => setIsOpen(false)}
             >
               <UiIcon name="lock" size={14} />
               Log in
             </Link>
-            <Link href="/register" onClick={() => setIsOpen(false)}>Register</Link>
+            <Link
+              aria-current={pathname === "/register" ? "page" : undefined}
+              className="mobile-menu-register"
+              href="/register"
+              onClick={() => setIsOpen(false)}
+            >
+              Register
+            </Link>
           </div>
         </nav>
       </div>
