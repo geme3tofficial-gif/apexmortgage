@@ -37,7 +37,9 @@ enum AdminAuditAction {
   SUSPENSION_APPEAL_STATUS_CHANGED
   VERIFICATION_STATUS_CHANGED
   USER_PROFILE_UPDATED
+  USER_SECURITY_BLOCKED
   USER_SECURITY_UNLOCKED
+  USER_SESSIONS_REVOKED
   DEMO_LEDGER_ADJUSTMENT
   USER_ACCESS_DEACTIVATED
   USER_LOGIN_REMOVED
@@ -53,6 +55,8 @@ enum SecurityEventType {
   LOGIN_LOCKED               @map("login_locked")
   COUNTRY_CHANGE_FROZEN      @map("country_change_frozen")
   ADMIN_UNLOCKED             @map("admin_unlocked")
+  ADMIN_SESSIONS_REVOKED      @map("admin_sessions_revoked")
+  SECURITY_EVENTS_DELETED    @map("security_events_deleted")
   USER_ID_REMINDER_REQUESTED @map("user_id_reminder_requested")
 
   @@map("security_event_type")

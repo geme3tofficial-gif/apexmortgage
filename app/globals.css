@@ -1281,6 +1281,16 @@ a {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.register-profile-image {
+  grid-column: 1 / -1;
+}
+
+.register-profile-image small {
+  color: #6d737d;
+  font-size: 11px;
+  font-weight: 400;
+}
+
 .register-security-note {
   background: #f7f8fa;
   border-left: 3px solid var(--accent);

@@ -666,6 +666,52 @@
   margin: 0;
 }
 
+.profileImageEditor {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 18px 0 4px;
+}
+
+.profileImagePreview {
+  align-items: center;
+  background: var(--blue-soft);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--muted);
+  display: flex;
+  flex: 0 0 112px;
+  font-size: 11px;
+  height: 112px;
+  justify-content: center;
+  overflow: hidden;
+  width: 112px;
+}
+
+.profileImagePreview img {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.profileImageActions {
+  display: grid;
+  flex: 1 1 280px;
+  gap: 12px;
+}
+
+.profileImageActions form {
+  display: grid;
+  gap: 12px;
+}
+
+.profileImageHelp {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+}
+
 .textLink {
   color: var(--navy);
   font-size: 12px;

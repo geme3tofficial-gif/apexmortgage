@@ -280,6 +280,17 @@
   white-space: nowrap;
 }
 
+.securityActions {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.securityPanelHeading {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
 .deleteDialog {
   background: #f4f6f8;
   border: 0;

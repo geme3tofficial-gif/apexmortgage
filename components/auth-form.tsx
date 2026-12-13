@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import {
+  MAX_PROFILE_IMAGE_SIZE_BYTES,
+  PROFILE_IMAGE_CONTENT_TYPES,
+} from "@/lib/profile-image";
 
 type AuthMode = "login" | "register" | "user-id";
 
@@ -159,6 +163,7 @@ export default function AuthForm({
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
+  const [profileImage, setProfileImage] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [requiresMfa, setRequiresMfa] = useState(false);
   const [latestBirthDate, setLatestBirthDate] = useState<string | undefined>(
@@ -296,20 +301,24 @@ export default function AuthForm({
       }
 
       if (mode === "register") {
+        const requestBody = new FormData();
+        Object.entries(registrationDetails).forEach(([field, value]) => {
+          requestBody.set(field, value);
+        });
+        requestBody.set("password", password);
+        requestBody.set("acceptTerms", String(acceptTerms));
+        if (profileImage) requestBody.set("profileImage", profileImage);
+
         const response = await fetch("/api/auth/register", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...registrationDetails,
-            password,
-            acceptTerms,
-          }),
+          body: requestBody,
         });
         const result = (await response.json()) as {
           authenticated?: boolean;
           error?: string;
           loginId?: string;
           message?: string;
+          profileImageWarning?: string;
         };
 
         if (!response.ok) {
@@ -318,7 +327,11 @@ export default function AuthForm({
         }
 
         if (result.authenticated) {
-          router.replace("/dashboard");
+          router.replace(
+            result.profileImageWarning
+              ? "/dashboard/settings?profileImage=failed"
+              : "/dashboard",
+          );
           return;
         }
 
@@ -489,6 +502,30 @@ export default function AuthForm({
                     type="tel"
                     value={details.phoneNumber}
                   />
+                </div>
+                <div className="field register-profile-image">
+                  <label htmlFor="register-profile-image">
+                    Profile picture (optional)
+                  </label>
+                  <input
+                    accept={PROFILE_IMAGE_CONTENT_TYPES.join(",")}
+                    id="register-profile-image"
+                    name="profileImage"
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0] ?? null;
+                      if (file && file.size > MAX_PROFILE_IMAGE_SIZE_BYTES) {
+                        setMessage("Choose an image smaller than 4 MB.");
+                        event.currentTarget.value = "";
+                        setProfileImage(null);
+                        return;
+                      }
+                      setMessage("");
+                      setProfileImage(file);
+                    }}
+                    type="file"
+                  />
+                  <small>JPEG, PNG, or WebP; maximum 4 MB.</small>
+                  {profileImage && <small>{profileImage.name}</small>}
                 </div>
               </div>
             )}

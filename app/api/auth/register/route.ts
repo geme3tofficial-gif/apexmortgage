@@ -6,7 +6,12 @@ import {
 } from "@/generated/prisma/client";
 import { isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
+import { getProfileImageFormat } from "@/lib/profile-image";
 import { hashSecurityAnswer } from "@/lib/security/security-questions";
+import {
+  deleteProfileImage,
+  uploadProfileImage,
+} from "@/lib/storage/profile-images";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const currencies = new Set(["USD", "EUR", "GBP", "CAD"]);
@@ -148,19 +153,81 @@ export async function POST(request: Request) {
   }
 
   let body: unknown;
+  let profileImage: File | null = null;
+  const contentType = request.headers.get("content-type") ?? "";
 
-  try {
-    body = await request.json();
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      return Response.json({ error: "Invalid request body." }, { status: 400 });
+  if (contentType.includes("multipart/form-data")) {
+    let formData: FormData;
+
+    try {
+      formData = await request.formData();
+    } catch (error) {
+      if (error instanceof TypeError) {
+        return Response.json({ error: "Invalid request body." }, { status: 400 });
+      }
+
+      throw error;
     }
 
-    throw error;
+    const formBody: Record<string, unknown> = {};
+    for (const field of [
+      "email",
+      "password",
+      "firstName",
+      "lastName",
+      "countryCode",
+      "phoneNumber",
+      "dob",
+      "gender",
+      "country",
+      "state",
+      "city",
+      "address",
+      "zipCode",
+      "accountType",
+      "accountCurrency",
+      "securityQuestion1",
+      "securityAnswer1",
+      "securityQuestion2",
+      "securityAnswer2",
+    ]) {
+      const value = formData.get(field);
+      if (typeof value === "string") formBody[field] = value;
+    }
+    formBody.acceptTerms = formData.get("acceptTerms") === "true";
+
+    const imageValue = formData.get("profileImage");
+    if (imageValue instanceof File && imageValue.size > 0) {
+      profileImage = imageValue;
+    } else if (imageValue !== null && typeof imageValue !== "string") {
+      return Response.json(
+        { error: "Choose a valid profile picture." },
+        { status: 400 },
+      );
+    }
+
+    body = formBody;
+  } else {
+    try {
+      body = await request.json();
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        return Response.json({ error: "Invalid request body." }, { status: 400 });
+      }
+
+      throw error;
+    }
   }
 
   if (!isRecord(body)) {
     return Response.json({ error: "Invalid request body." }, { status: 400 });
+  }
+
+  if (profileImage && !(await getProfileImageFormat(profileImage))) {
+    return Response.json(
+      { error: "Choose a JPEG, PNG, or WebP image smaller than 4 MB." },
+      { status: 400 },
+    );
   }
 
   const emailValue = stringField(body, "email", 254);
@@ -385,9 +452,38 @@ export async function POST(request: Request) {
     );
   }
 
+  let profileImageWarning: string | undefined;
+
+  if (profileImage) {
+    let uploadedPath: string | null = null;
+
+    try {
+      uploadedPath = await uploadProfileImage(registeredUser.id, profileImage);
+      await prisma.user.update({
+        where: { id: registeredUser.id },
+        data: { profileImagePath: uploadedPath },
+      });
+    } catch (error) {
+      if (uploadedPath) {
+        try {
+          await deleteProfileImage(registeredUser.id, uploadedPath);
+        } catch (cleanupError) {
+          console.error("Could not clean up an unlinked registration image.", {
+            errorName: getErrorName(cleanupError),
+          });
+        }
+      }
+      console.error("Profile image upload failed during registration.", {
+        errorName: getErrorName(error),
+      });
+      profileImageWarning =
+        "Your account was created, but the profile picture could not be uploaded. You can try again in Settings.";
+    }
+  }
+
   if (data.session) {
     return Response.json(
-      { authenticated: true, loginId },
+      { authenticated: true, loginId, profileImageWarning },
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );
   }
@@ -396,7 +492,7 @@ export async function POST(request: Request) {
     {
       authenticated: false,
       loginId,
-      message: `Your User ID is ${loginId}. Save it for sign-in. Check your email to confirm your new account.`,
+      message: `Your User ID is ${loginId}. Save it for sign-in. Check your email to confirm your new account.${profileImageWarning ? ` ${profileImageWarning}` : ""}`,
     },
     { status: 201, headers: { "Cache-Control": "no-store" } },
   );

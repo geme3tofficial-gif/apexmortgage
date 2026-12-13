@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import styles from "../../admin.module.css";
 
 type SecurityEvent = {
   id: string;
   userId: string | null;
+  actorUserId: string | null;
   eventType: string;
   ipAddress: string | null;
   ipSource: string | null;
@@ -15,6 +17,7 @@ type SecurityEvent = {
   summary: string | null;
   createdAt: string;
   email: string | null;
+  actorEmail: string | null;
   user: { firstName: string; lastName: string } | null;
 };
 type LockedUser = {
@@ -31,6 +34,8 @@ type SecurityResponse = {
   lockedUsers: LockedUser[];
   nextCursor: string | null;
 };
+type UserSecurityAction = "block" | "unlock" | "revoke-sessions";
+const maxDeleteCount = 500;
 
 async function fetchSecurityPage(
   cursor?: string,
@@ -50,6 +55,11 @@ export default function AdminSecurityPage() {
   const [lockedUsers, setLockedUsers] = useState<LockedUser[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [selectedEventIds, setSelectedEventIds] = useState<Set<string>>(
+    new Set(),
+  );
+  const [actingUserId, setActingUserId] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -99,24 +109,154 @@ export default function AdminSecurityPage() {
     };
   }, [router]);
 
-  async function unlock(userId: string) {
-    const reason = window.prompt("Enter the reason for unlocking this account:");
-    if (!reason) return;
-    const response = await fetch(
-      `/api/admin/users/${encodeURIComponent(userId)}/unlock`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason }),
-      },
-    );
-    const result = (await response.json()) as { error?: string };
-    if (!response.ok) {
-      setError(result.error ?? "Could not unlock this user.");
+  const selectableEvents = events.filter(
+    (event) => event.eventType !== "SECURITY_EVENTS_DELETED",
+  );
+  const allVisibleSelected =
+    selectableEvents.length > 0 &&
+    selectableEvents.every((event) => selectedEventIds.has(event.id));
+  const lockedUserIds = new Set(lockedUsers.map((user) => user.userId));
+
+  function toggleEventSelection(eventId: string) {
+    if (
+      !selectedEventIds.has(eventId) &&
+      selectedEventIds.size >= maxDeleteCount
+    ) {
+      setError(`Select no more than ${maxDeleteCount} events at a time.`);
       return;
     }
-    setMessage("Account unlocked and the action was recorded.");
-    await load();
+
+    setSelectedEventIds((current) => {
+      const next = new Set(current);
+      if (next.has(eventId)) next.delete(eventId);
+      else next.add(eventId);
+      return next;
+    });
+  }
+
+  function toggleAllVisibleEvents() {
+    if (allVisibleSelected) {
+      setSelectedEventIds((current) => {
+        const next = new Set(current);
+        selectableEvents.forEach((event) => next.delete(event.id));
+        return next;
+      });
+      return;
+    }
+
+    const newSelections = selectableEvents.filter(
+      (event) => !selectedEventIds.has(event.id),
+    );
+    if (selectedEventIds.size + newSelections.length > maxDeleteCount) {
+      setError(`Select no more than ${maxDeleteCount} events at a time.`);
+      return;
+    }
+    setSelectedEventIds((current) => {
+      const next = new Set(current);
+      newSelections.forEach((event) => next.add(event.id));
+      return next;
+    });
+  }
+
+  async function runUserAction(
+    userId: string,
+    action: UserSecurityAction,
+  ) {
+    const prompts: Record<UserSecurityAction, string> = {
+      block: "Enter the reason for blocking customer sign-in:",
+      unlock: "Enter the reason for unlocking customer sign-in:",
+      "revoke-sessions": "Enter the reason for revoking all customer sessions:",
+    };
+    const reason = window.prompt(prompts[action]);
+    if (!reason) return;
+    const confirmations: Record<UserSecurityAction, string> = {
+      block: "Block this customer from signing in?",
+      unlock: "Unblock this customer's sign-in?",
+      "revoke-sessions":
+        "Revoke this customer's refresh sessions? Existing access tokens may remain valid until they expire.",
+    };
+    if (!window.confirm(confirmations[action])) return;
+
+    setError("");
+    setActingUserId(userId);
+    try {
+      const endpoint =
+        action === "unlock"
+          ? "unlock"
+          : action === "block"
+            ? "block"
+            : "revoke-sessions";
+      const response = await fetch(
+        `/api/admin/users/${encodeURIComponent(userId)}/${endpoint}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason }),
+        },
+      );
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setError(result.error ?? "Could not apply the account action.");
+        return;
+      }
+      const messages: Record<UserSecurityAction, string> = {
+        block: "Sign-in blocked and recorded in the audit log.",
+        unlock: "Sign-in unlocked and recorded in the audit log.",
+        "revoke-sessions":
+          "Refresh sessions revoked and recorded. Existing access tokens expire on their normal schedule.",
+      };
+      setMessage(messages[action]);
+      await load();
+    } catch {
+      setError("Could not apply the account action. Try again.");
+    } finally {
+      setActingUserId(null);
+    }
+  }
+
+  async function deleteSelectedEvents() {
+    if (selectedEventIds.size === 0 || isDeleting) return;
+    const reason = window.prompt(
+      "Enter the reason for deleting the selected security events:",
+    );
+    if (!reason) return;
+    if (
+      !window.confirm(
+        `Permanently delete ${selectedEventIds.size} security event(s)? A deletion audit event will be retained.`,
+      )
+    ) {
+      return;
+    }
+
+    setError("");
+    setIsDeleting(true);
+    try {
+      const response = await fetch("/api/admin/security", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventIds: [...selectedEventIds],
+          reason,
+        }),
+      });
+      const result = (await response.json()) as {
+        error?: string;
+        deletedCount?: number;
+      };
+      if (!response.ok) {
+        setError(result.error ?? "Could not delete the selected events.");
+        return;
+      }
+      setSelectedEventIds(new Set());
+      setMessage(
+        `${result.deletedCount ?? 0} event(s) deleted. The deletion was recorded.`,
+      );
+      await load();
+    } catch {
+      setError("Could not delete the selected events. Try again.");
+    } finally {
+      setIsDeleting(false);
+    }
   }
 
   return (
@@ -184,13 +324,37 @@ export default function AdminSecurityPage() {
                       {locked.lockedAt ? formatDate(locked.lockedAt) : "—"}
                     </td>
                     <td>
-                      <button
-                        className={styles.secondaryButton}
-                        onClick={() => void unlock(locked.userId)}
-                        type="button"
-                      >
-                        Unlock
-                      </button>
+                      <div className={`${styles.rowActions} ${styles.securityActions}`}>
+                        <button
+                          className={styles.secondaryButton}
+                          disabled={actingUserId === locked.userId}
+                          onClick={() =>
+                            void runUserAction(locked.userId, "unlock")
+                          }
+                          type="button"
+                        >
+                          Unlock
+                        </button>
+                        <button
+                          className={styles.secondaryButton}
+                          disabled={actingUserId === locked.userId}
+                          onClick={() =>
+                            void runUserAction(
+                              locked.userId,
+                              "revoke-sessions",
+                            )
+                          }
+                          type="button"
+                        >
+                          Revoke sessions
+                        </button>
+                        <Link
+                          className={styles.textLink}
+                          href={`/admin/users/${encodeURIComponent(locked.userId)}`}
+                        >
+                          Manage account
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -200,10 +364,30 @@ export default function AdminSecurityPage() {
         )}
       </section>
       <section className={styles.panel}>
-        <div className={styles.panelHeading}>
+        <div className={`${styles.panelHeading} ${styles.securityPanelHeading}`}>
           <div>
             <h2>Restriction and sign-in events</h2>
             <p>Browse all recorded events from the 30-day retention window.</p>
+          </div>
+          <div className={`${styles.rowActions} ${styles.securityActions}`}>
+            <button
+              className={styles.secondaryButton}
+              disabled={selectableEvents.length === 0}
+              onClick={toggleAllVisibleEvents}
+              type="button"
+            >
+              {allVisibleSelected ? "Clear loaded selection" : "Select loaded"}
+            </button>
+            <button
+              className={styles.dangerButton}
+              disabled={selectedEventIds.size === 0 || isDeleting}
+              onClick={() => void deleteSelectedEvents()}
+              type="button"
+            >
+              {isDeleting
+                ? "Deleting..."
+                : `Delete selected (${selectedEventIds.size})`}
+            </button>
           </div>
         </div>
         {events.length === 0 ? (
@@ -213,6 +397,15 @@ export default function AdminSecurityPage() {
             <table className={styles.dataTable}>
               <thead>
                 <tr>
+                  <th>
+                    <input
+                      aria-label="Select all loaded security events"
+                      checked={allVisibleSelected}
+                      disabled={selectableEvents.length === 0}
+                      onChange={toggleAllVisibleEvents}
+                      type="checkbox"
+                    />
+                  </th>
                   <th>Time</th>
                   <th>User</th>
                   <th>Event</th>
@@ -220,13 +413,35 @@ export default function AdminSecurityPage() {
                   <th>Country</th>
                   <th>Device / browser</th>
                   <th>Details</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {events.map((event) => (
-                  <tr key={event.id}>
+                {events.map((event) => {
+                  const userId = event.userId;
+                  return (
+                    <tr key={event.id}>
+                    <td>
+                      <input
+                        aria-label={`Select security event ${event.id}`}
+                        checked={selectedEventIds.has(event.id)}
+                        disabled={
+                          event.eventType === "SECURITY_EVENTS_DELETED"
+                        }
+                        onChange={() => toggleEventSelection(event.id)}
+                        type="checkbox"
+                      />
+                    </td>
                     <td>{formatDate(event.createdAt)}</td>
-                    <td>{event.email ?? event.userId ?? "Unrecognized account"}</td>
+                    <td>
+                      {event.email ??
+                        userId ??
+                        (event.actorEmail
+                          ? `Admin: ${event.actorEmail}`
+                          : event.actorUserId
+                            ? "Administrator action"
+                            : "Unrecognized account")}
+                    </td>
                     <td>{event.eventType.replaceAll("_", " ").toLowerCase()}</td>
                     <td>
                       {event.ipAddress ?? "Unavailable"}
@@ -237,8 +452,56 @@ export default function AdminSecurityPage() {
                       {event.userAgent ?? "Unavailable"}
                     </td>
                     <td>{event.summary ?? "—"}</td>
-                  </tr>
-                ))}
+                    <td>
+                      {userId ? (
+                        <div className={styles.rowActions}>
+                          {lockedUserIds.has(userId) ? (
+                            <button
+                              className={styles.secondaryButton}
+                              disabled={actingUserId === userId}
+                              onClick={() =>
+                                void runUserAction(userId, "unlock")
+                              }
+                              type="button"
+                            >
+                              Unblock
+                            </button>
+                          ) : (
+                            <button
+                              className={styles.secondaryButton}
+                              disabled={actingUserId === userId}
+                              onClick={() =>
+                                void runUserAction(userId, "block")
+                              }
+                              type="button"
+                            >
+                              Block sign-in
+                            </button>
+                          )}
+                          <button
+                            className={styles.secondaryButton}
+                            disabled={actingUserId === userId}
+                            onClick={() =>
+                              void runUserAction(userId, "revoke-sessions")
+                            }
+                            type="button"
+                          >
+                            Revoke
+                          </button>
+                          <Link
+                            className={styles.textLink}
+                            href={`/admin/users/${encodeURIComponent(userId)}`}
+                          >
+                            Manage
+                          </Link>
+                        </div>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

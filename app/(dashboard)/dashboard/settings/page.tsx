@@ -1,13 +1,61 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import Image from "next/image";
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  MAX_PROFILE_IMAGE_SIZE_BYTES,
+  PROFILE_IMAGE_CONTENT_TYPES,
+} from "@/lib/profile-image";
 import styles from "../dashboard.module.css";
 
 export default function SettingsPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
+  const [profileImageFile, setProfileImageFile] = useState<File | null>(null);
+  const [profileImageBusy, setProfileImageBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/account/settings/profile-image", { cache: "no-store" })
+      .then(async (response) => {
+        const result = (await response.json()) as {
+          error?: string;
+          imageUrl?: string | null;
+        };
+        if (!response.ok) {
+          throw new Error(result.error ?? "Could not load your profile picture.");
+        }
+        return result;
+      })
+      .then((result) => {
+        if (!active) return;
+        setProfileImageUrl(result.imageUrl ?? null);
+        if (
+          new URLSearchParams(window.location.search).get("profileImage") ===
+          "failed"
+        ) {
+          setError(
+            "Your account was created, but the profile picture could not be uploaded. Try again here.",
+          );
+          window.history.replaceState(null, "", window.location.pathname);
+        }
+      })
+      .catch((loadError) => {
+        if (active) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Could not load your profile picture.",
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function changePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,18 +95,163 @@ export default function SettingsPage() {
     }
   }
 
+  async function saveProfileImage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!profileImageFile) {
+      setError("Choose a profile picture to upload.");
+      return;
+    }
+
+    setProfileImageBusy(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const formData = new FormData();
+      formData.set("profileImage", profileImageFile);
+      const response = await fetch("/api/account/settings/profile-image", {
+        method: "POST",
+        body: formData,
+      });
+      const result = (await response.json()) as {
+        error?: string;
+        imageUrl?: string | null;
+        warning?: string;
+      };
+      if (!response.ok) {
+        throw new Error(result.error ?? "Could not update your profile picture.");
+      }
+      setProfileImageUrl(result.imageUrl ?? null);
+      setProfileImageFile(null);
+      form.reset();
+      setMessage(result.warning ?? "Your profile picture has been updated.");
+    } catch (actionError) {
+      setError(
+        actionError instanceof Error
+          ? actionError.message
+          : "Could not update your profile picture.",
+      );
+    } finally {
+      setProfileImageBusy(false);
+    }
+  }
+
+  async function removeProfileImage() {
+    if (!profileImageUrl || !window.confirm("Remove your profile picture?")) {
+      return;
+    }
+
+    setProfileImageBusy(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch("/api/account/settings/profile-image", {
+        method: "DELETE",
+      });
+      const result = (await response.json()) as {
+        error?: string;
+        warning?: string;
+      };
+      if (!response.ok) {
+        throw new Error(result.error ?? "Could not remove your profile picture.");
+      }
+      setProfileImageUrl(null);
+      setProfileImageFile(null);
+      setMessage(result.warning ?? "Your profile picture has been removed.");
+    } catch (actionError) {
+      setError(
+        actionError instanceof Error
+          ? actionError.message
+          : "Could not remove your profile picture.",
+      );
+    } finally {
+      setProfileImageBusy(false);
+    }
+  }
+
   return (
     <main className={styles.page}>
       <header className={styles.pageHeading}>
         <div>
           <p className={styles.eyebrow}>Account preferences</p>
           <h1>Settings</h1>
-          <p>Update your sign-in password and review your security options.</p>
+          <p>Manage your profile picture, sign-in password, and security options.</p>
         </div>
       </header>
 
       {error && <p className={styles.alert} role="alert">{error}</p>}
       {message && <p className={styles.success} role="status">{message}</p>}
+
+      <section className={styles.listPanel}>
+        <div className={styles.listPanelHeader}>
+          <h2>Profile picture</h2>
+        </div>
+        <div className={styles.profileImageEditor}>
+          <div className={styles.profileImagePreview}>
+            {profileImageUrl ? (
+              <Image
+                alt="Your profile picture"
+                height={112}
+                src={profileImageUrl}
+                unoptimized
+                width={112}
+              />
+            ) : (
+              <span>No picture</span>
+            )}
+          </div>
+          <div className={styles.profileImageActions}>
+            <p className={styles.profileImageHelp}>
+              Add a JPEG, PNG, or WebP image up to 4 MB.
+            </p>
+            <form
+              className={styles.profileImageForm}
+              onSubmit={(event) => void saveProfileImage(event)}
+            >
+              <label className={styles.field}>
+                <span>Choose an image</span>
+                <input
+                  accept={PROFILE_IMAGE_CONTENT_TYPES.join(",")}
+                  name="profileImage"
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0] ?? null;
+                    if (file && file.size > MAX_PROFILE_IMAGE_SIZE_BYTES) {
+                      setError("Choose an image smaller than 4 MB.");
+                      event.currentTarget.value = "";
+                      setProfileImageFile(null);
+                      return;
+                    }
+                    setError("");
+                    setProfileImageFile(file);
+                  }}
+                  type="file"
+                />
+              </label>
+              <div className={styles.formActions}>
+                <button
+                  className={styles.buttonPrimary}
+                  disabled={profileImageBusy || !profileImageFile}
+                  type="submit"
+                >
+                  {profileImageBusy ? "Saving..." : "Save picture"}
+                </button>
+                {profileImageUrl && (
+                  <button
+                    className={styles.buttonSecondary}
+                    disabled={profileImageBusy}
+                    onClick={() => void removeProfileImage()}
+                    type="button"
+                  >
+                    Remove picture
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
 
       <section className={styles.listPanel}>
         <div className={styles.listPanelHeader}>
