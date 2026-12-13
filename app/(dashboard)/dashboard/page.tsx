@@ -179,7 +179,7 @@ export default function CustomerDashboardPage() {
           {data.security.lockReason ?? ""}
         </p>
       )}
-      {!data.demoActionsEnabled && (
+      {data.accounts.length > 0 && !data.demoActionsEnabled && (
         <p className={styles.notice}>
           Simulated funding and transfers are unavailable for this account.
         </p>

@@ -1,4 +1,8 @@
+"use client";
+
 import Image from "next/image";
+import { createPortal } from "react-dom";
+import { useSyncExternalStore } from "react";
 import styles from "./dashboard.module.css";
 
 type ListingSkeletonProps = {
@@ -7,20 +11,46 @@ type ListingSkeletonProps = {
   showBrandLoader?: boolean;
 };
 
+function subscribeToPortalTarget() {
+  return () => {};
+}
+
+function getPortalTarget() {
+  return document.body;
+}
+
+function getServerPortalTarget(): HTMLElement | null {
+  return null;
+}
+
 function BrandLoader() {
-  return (
+  const portalTarget = useSyncExternalStore(
+    subscribeToPortalTarget,
+    getPortalTarget,
+    getServerPortalTarget,
+  );
+
+  if (!portalTarget) return null;
+
+  return createPortal(
     <div aria-hidden="true" className={styles.brandLoader}>
       <div className={styles.brandLoaderContent}>
-        <span className={styles.brandLoaderRing} />
-        <Image
-          alt=""
-          className={styles.brandLoaderEmblem}
-          height={34}
-          src="/images/surecrest-emblem.png"
-          width={60}
-        />
+        <span className={styles.brandLoaderMark}>
+          <span className={styles.brandLoaderRing} />
+          <Image
+            alt=""
+            className={styles.brandLoaderEmblem}
+            height={30}
+            src="/images/surecrest-emblem.png"
+            width={52}
+          />
+        </span>
+        <span className={styles.brandLoaderName}>
+          Surecrest <strong>Bank</strong>
+        </span>
       </div>
-    </div>
+    </div>,
+    portalTarget,
   );
 }
 

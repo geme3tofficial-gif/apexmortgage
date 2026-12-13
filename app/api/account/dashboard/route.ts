@@ -103,7 +103,13 @@ export async function GET() {
         lockReason: security?.lockReason ?? null,
       },
       demoActionsEnabled:
-        isDemoModeEnabled() && user.accounts.some((account) => account.isDemo),
+        isDemoModeEnabled() &&
+        user.accounts.some(
+          (account) =>
+            account.isDemo &&
+            account.status === "ACTIVE" &&
+            account.transferAccess,
+        ),
       accounts: user.accounts.map(
         ({
           accountNumber,

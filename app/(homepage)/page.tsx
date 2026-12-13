@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import AuthForm from "../../components/auth-form";
 import InfoTicker from "../../components/info-ticker";
+import LandingPageLoader from "../../components/landing-page-loader";
 import PaymentCard from "../../components/payment-card";
 
 const accountCards = [
@@ -56,6 +57,7 @@ const currencies = [
 export default function HomePage() {
   return (
     <>
+      <LandingPageLoader />
       <InfoTicker />
       <section className="home-hero">
         <div className="page-width home-hero-inner">
@@ -85,6 +87,71 @@ export default function HomePage() {
               <span aria-hidden="true">⌂</span> Your account access stays private
             </p>
           </aside>
+        </div>
+      </section>
+      <section className="sample-section sample-section-gray">
+        <div className="page-width">
+          <div className="sample-section-heading">
+            <p>Surecrest services</p>
+            <h2>Everyday banking and international support</h2>
+          </div>
+          <div className="benefit-layout">
+            <div>
+              <ul className="benefit-grid">
+                <li>
+                  <span aria-hidden="true" className="benefit-icon">↗</span>
+                  <span>Explore accounts for everyday deposits and payments</span>
+                </li>
+                <li>
+                  <span aria-hidden="true" className="benefit-icon">◎</span>
+                  <span>Ask about international transfers and currency conversion</span>
+                </li>
+                <li>
+                  <span aria-hidden="true" className="benefit-icon">◷</span>
+                  <span>Get guidance on banking while travelling</span>
+                </li>
+              </ul>
+              <Link className="sample-link benefit-link" href="/accounts">
+                Explore account services <span aria-hidden="true">›</span>
+              </Link>
+            </div>
+            <aside className="quick-links-card">
+              <h3>Need help choosing a service?</h3>
+              <p>
+                Our team can explain account options and guide you through
+                international banking questions.
+              </p>
+              <Link className="button button-primary" href="/contactus">
+                Talk to our team
+              </Link>
+            </aside>
+          </div>
+        </div>
+      </section>
+      <section className="sample-section international-currency-section">
+        <div className="page-width">
+          <div className="sample-section-heading">
+            <p>International banking services</p>
+            <h2>Supported currencies and exchange guidance</h2>
+          </div>
+          <p className="international-service-intro">
+            Review supported currencies, then contact our team for information
+            about exchange rates, conversion fees, transfer methods, and timing.
+          </p>
+          <div aria-label="Supported currencies" className="currency-grid">
+            {currencies.map((currency, index) => (
+              <div className="currency-card" key={currency.code}>
+                <span aria-hidden="true" className={`currency-flag currency-flag-${index + 1}`}>
+                  {currency.symbol}
+                </span>
+                <span className="currency-country">{currency.country}</span>
+                <strong>{currency.code}</strong>
+              </div>
+            ))}
+          </div>
+          <Link className="sample-link" href="/smart-advice">
+            Explore international banking <span aria-hidden="true">›</span>
+          </Link>
         </div>
       </section>
       <section className="sample-section">
@@ -295,25 +362,6 @@ export default function HomePage() {
       <section className="sample-section">
         <div className="page-width">
           <div className="sample-section-heading">
-            <p>Foreign exchange</p>
-            <h2>Plan for life across borders</h2>
-          </div>
-          <div aria-label="Supported currencies" className="currency-grid">
-            {currencies.map((currency, index) => (
-              <div className="currency-card" key={currency.code}>
-                <span aria-hidden="true" className={`currency-flag currency-flag-${index + 1}`}>
-                  {currency.symbol}
-                </span>
-                <span className="currency-country">{currency.country}</span>
-                <strong>{currency.code}</strong>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-      <section className="sample-section">
-        <div className="page-width">
-          <div className="sample-section-heading">
             <h2>Discover other ways we can help</h2>
           </div>
           <div className="discover-grid">
@@ -366,23 +414,6 @@ export default function HomePage() {
               </div>
             </article>
           </div>
-        </div>
-      </section>
-      <section className="sample-section sample-section-gray home-questions">
-        <div className="page-width">
-          <div className="sample-section-heading">
-            <h2>Questions?</h2>
-          </div>
-          <div className="question-search">
-            <label className="visually-hidden" htmlFor="question">
-              Search for an answer
-            </label>
-            <input id="question" placeholder="Enter your question" />
-            <Link aria-label="Browse answers" href="/smart-advice">
-              ⌕
-            </Link>
-          </div>
-          <p>Find clear answers and helpful guidance for your next step.</p>
         </div>
       </section>
       <section className="home-trust">

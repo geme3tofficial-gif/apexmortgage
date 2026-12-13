@@ -11,22 +11,6 @@ export default function PaymentCard({
       className={`payment-card ${className}`}
       role="img"
     >
-      <Image
-        alt=""
-        aria-hidden="true"
-        className="payment-card-thumb payment-card-thumb-front"
-        height={220}
-        src="/images/home/card-hand-grip.svg"
-        width={140}
-      />
-      <Image
-        alt=""
-        aria-hidden="true"
-        className="payment-card-thumb payment-card-thumb-back"
-        height={220}
-        src="/images/home/card-hand-back.svg"
-        width={140}
-      />
       <div className="payment-card-inner">
         <div className="payment-card-face payment-card-front">
           <div className="payment-card-header">

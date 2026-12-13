@@ -32,6 +32,237 @@ body {
   margin: 0;
 }
 
+.landing-page-loader {
+  align-items: center;
+  background: var(--navy);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  inset: 0;
+  justify-content: center;
+  opacity: 1;
+  pointer-events: auto;
+  position: fixed;
+  transition: opacity 220ms ease, visibility 220ms ease;
+  visibility: visible;
+  z-index: 10000;
+}
+
+.landing-page-loader-hidden {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.landing-loader-brand {
+  gap: 12px;
+}
+
+.landing-loader-emblem-wrap {
+  display: block;
+  height: 50px;
+  position: relative;
+  width: 90px;
+}
+
+.landing-loader-emblem-wrap .landing-loader-emblem-base {
+  animation: landingLogoEmblemPulse 3.2s ease-in-out infinite;
+  height: 50px;
+  left: 0;
+  object-fit: contain;
+  position: absolute;
+  top: 0;
+  width: 90px;
+}
+
+.landing-loader-trace {
+  height: 50px;
+  left: 0;
+  opacity: 0;
+  position: absolute;
+  top: 0;
+  width: 2px;
+}
+
+.landing-loader-trace-white {
+  animation: landingLogoWhiteTrace 3.2s linear infinite;
+  background: #fff;
+  box-shadow: 0 0 8px 2px #fff;
+}
+
+.landing-loader-trace-gold {
+  animation: landingLogoGoldTrace 3.2s linear infinite;
+  background: var(--gold);
+  box-shadow: 0 0 8px 2px var(--gold);
+}
+
+.landing-loader-sure,
+.landing-loader-crest {
+  display: inline-block;
+}
+
+.landing-loader-sure {
+  animation: landingWordSure 3.2s ease-in-out infinite;
+}
+
+.landing-loader-crest {
+  animation: landingWordCrest 3.2s ease-in-out infinite;
+}
+
+@keyframes landingLogoEmblemPulse {
+  0%,
+  68% {
+    filter: none;
+    opacity: 0.22;
+  }
+
+  76% {
+    filter: drop-shadow(0 0 7px #fff);
+    opacity: 1;
+  }
+
+  82% {
+    filter: drop-shadow(0 0 12px var(--gold));
+    opacity: 0.68;
+  }
+
+  88% {
+    filter: drop-shadow(0 0 7px #fff);
+    opacity: 1;
+  }
+
+  100% {
+    filter: none;
+    opacity: 0.22;
+  }
+}
+
+@keyframes landingLogoWhiteTrace {
+  0%,
+  5% {
+    left: 0;
+    opacity: 0;
+  }
+
+  8% {
+    left: 0;
+    opacity: 0.45;
+  }
+
+  11% {
+    opacity: 1;
+  }
+
+  22% {
+    opacity: 0.65;
+  }
+
+  26% {
+    opacity: 1;
+  }
+
+  31% {
+    left: calc(100% - 2px);
+    opacity: 1;
+  }
+
+  36% {
+    left: calc(100% - 2px);
+    opacity: 0;
+  }
+
+  100% {
+    left: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes landingLogoGoldTrace {
+  0%,
+  37% {
+    left: 0;
+    opacity: 0;
+  }
+
+  41% {
+    left: 0;
+    opacity: 0.45;
+  }
+
+  44% {
+    opacity: 1;
+  }
+
+  58% {
+    opacity: 0.65;
+  }
+
+  62% {
+    opacity: 1;
+  }
+
+  65% {
+    left: calc(100% - 2px);
+    opacity: 1;
+  }
+
+  70% {
+    left: calc(100% - 2px);
+    opacity: 0;
+  }
+
+  100% {
+    left: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes landingWordSure {
+  0%,
+  5% {
+    opacity: 0;
+  }
+
+  9% {
+    opacity: 0.4;
+  }
+
+  31% {
+    opacity: 1;
+  }
+
+  87% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes landingWordCrest {
+  0%,
+  40% {
+    opacity: 0;
+  }
+
+  44% {
+    opacity: 0.4;
+  }
+
+  65% {
+    opacity: 1;
+  }
+
+  87% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
 a {
   color: inherit;
   text-decoration: none;
@@ -1201,6 +1432,27 @@ a {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .landing-page-loader {
+    transition: none;
+  }
+
+  .landing-loader-emblem-base,
+  .landing-loader-sure,
+  .landing-loader-crest,
+  .landing-loader-trace {
+    animation: none;
+  }
+
+  .landing-loader-emblem-base,
+  .landing-loader-sure,
+  .landing-loader-crest {
+    opacity: 1;
+  }
+
+  .landing-loader-trace {
+    display: none;
+  }
+
   .auth-toast {
     transition: none;
   }
@@ -1653,6 +1905,17 @@ a {
   max-width: 480px;
   padding: 0 15px;
   width: 100%;
+}
+
+.site-header:has(+ .site-main .home-hero) .header-search {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .site-header:has(+ .site-main .home-hero) .header-actions {
+    grid-column: 3;
+    justify-self: end;
+  }
 }
 
 .search-glyph {
@@ -2537,34 +2800,6 @@ a {
   }
 }
 
-@keyframes paymentCardHandFront {
-  0%,
-  35%,
-  90%,
-  100% {
-    opacity: 1;
-  }
-
-  45%,
-  80% {
-    opacity: 0;
-  }
-}
-
-@keyframes paymentCardHandBack {
-  0%,
-  35%,
-  90%,
-  100% {
-    opacity: 0;
-  }
-
-  45%,
-  80% {
-    opacity: 1;
-  }
-}
-
 .credit-spotlight-copy {
   color: #626873;
   font-size: 13px;
@@ -2676,6 +2911,19 @@ a {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
+.international-currency-section .sample-section-heading {
+  margin-bottom: 16px;
+}
+
+.international-service-intro {
+  color: #5e646e;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0 auto 22px;
+  max-width: 720px;
+  text-align: center;
+}
+
 .currency-card {
   align-items: center;
   background: #eef2f7;
@@ -2731,59 +2979,6 @@ a {
 
 .discover-grid .sample-image-card img {
   height: 190px;
-}
-
-.home-questions .sample-section-heading {
-  margin-bottom: 28px;
-}
-
-.home-questions .page-width {
-  max-width: 820px;
-}
-
-.question-search {
-  align-items: center;
-  display: flex;
-  position: relative;
-}
-
-.question-search input {
-  background: #fff;
-  border: 1px solid #c7c9ce;
-  border-radius: 999px;
-  color: #252830;
-  font: inherit;
-  font-size: 13px;
-  height: 54px;
-  outline: none;
-  padding: 0 64px 0 20px;
-  width: 100%;
-}
-
-.question-search input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(200, 162, 83, 0.2);
-}
-
-.question-search > a {
-  align-items: center;
-  background: var(--accent);
-  border-radius: 50%;
-  color: var(--navy);
-  display: flex;
-  font-size: 23px;
-  height: 40px;
-  justify-content: center;
-  position: absolute;
-  right: 7px;
-  width: 40px;
-}
-
-.home-questions .page-width > p {
-  color: #5e646e;
-  font-size: 12px;
-  margin: 20px 0 0;
-  text-align: center;
 }
 
 .home-trust {
@@ -3187,27 +3382,6 @@ a {
 .payment-card.home-debit-card .payment-card-inner {
   position: relative;
   z-index: 1;
-}
-
-.payment-card.home-debit-card .payment-card-thumb {
-  display: block;
-  height: auto;
-  pointer-events: none;
-  position: absolute;
-  top: 53%;
-  transform: rotate(-8deg);
-  width: 22%;
-  z-index: 2;
-}
-
-.payment-card.home-debit-card .payment-card-thumb-front {
-  animation: paymentCardHandFront 13s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-  left: -5%;
-}
-
-.payment-card.home-debit-card .payment-card-thumb-back {
-  animation: paymentCardHandBack 13s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-  left: -5%;
 }
 
 .payment-card.credit-spotlight-card {
@@ -3888,18 +4062,13 @@ a {
     transform: none;
   }
 
-  .payment-card-thumb-front {
-    animation: none;
-    opacity: 1;
-    transform: rotate(-8deg);
-  }
-
-  .payment-card-thumb-back {
-    animation: none;
-    opacity: 0;
-  }
-
   .payment-card-back {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .home-signin-card {
     display: none;
   }
 }

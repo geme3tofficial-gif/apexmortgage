@@ -8,9 +8,11 @@
   --gold-soft: #f7f1e4;
   --ink: #172a43;
   --muted: #667487;
-  --border: #e1e6ed;
+  --border: rgb(17 43 80 / 14%);
+  --panel-background: #fbfcfe;
+  --workspace-background: #fff;
 
-  background: #f0f3f7;
+  background: var(--workspace-background);
   color: var(--ink);
   display: grid;
   grid-template-columns: 252px minmax(0, 1fr);
@@ -18,8 +20,8 @@
 }
 
 .sidebar {
-  background: #fff;
-  border-right: 1px solid var(--border);
+  background: #f7f9fc;
+  border-right: 1px solid rgb(17 43 80 / 18%);
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -190,14 +192,14 @@
 }
 
 .dashboardWorkspace {
-  background: #f0f3f7;
+  background: var(--workspace-background);
   min-width: 0;
 }
 
 .topbar {
   align-items: center;
   background: rgb(255 255 255 / 94%);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid rgb(17 43 80 / 14%);
   display: flex;
   gap: 18px;
   justify-content: space-between;
@@ -540,7 +542,7 @@
 }
 
 .summaryCard {
-  background: #fff;
+  background: var(--panel-background);
   border: 1px solid var(--border);
   border-radius: 11px;
   padding: 17px;
@@ -790,7 +792,8 @@
   --gold-soft: #f7f1e4;
   --ink: #172a43;
   --muted: #667487;
-  --border: #e1e6ed;
+  --border: rgb(17 43 80 / 14%);
+  --panel-background: #fbfcfe;
 
   background: transparent;
   color: var(--ink);
@@ -2374,24 +2377,66 @@
   width: 100%;
 }
 
+.card,
+.chartPanel,
+.listPanel,
+.summaryCard,
+.productCard,
+.overviewAccountCard,
+.overviewMetrics,
+.overviewPanel,
+.overviewSkeletonAccount,
+.overviewSkeletonMetrics {
+  background: var(--panel-background);
+  border-color: var(--border);
+}
+
+.accountGrid .card {
+  border-top-color: var(--border);
+  border-top-width: 1px;
+}
+
 .brandLoader {
+  --gold: #c8a253;
+  --navy: #112b50;
+
   background: transparent;
-  display: grid;
-  inset: 0;
-  place-items: center;
+  left: 50%;
   pointer-events: none;
   position: fixed;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
   z-index: 20;
 }
 
 .brandLoaderContent {
   align-items: center;
   background: transparent;
+  display: flex;
+  gap: 12px;
+  position: relative;
+}
+
+.brandLoaderMark {
+  align-items: center;
   display: grid;
-  height: 92px;
+  flex: 0 0 68px;
+  height: 68px;
   justify-items: center;
   position: relative;
-  width: 92px;
+  width: 68px;
+}
+
+.brandLoaderName {
+  color: var(--navy);
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.brandLoaderName strong {
+  font-weight: 750;
 }
 
 .brandLoaderRing {
@@ -2403,12 +2448,15 @@
   height: 68px;
   position: absolute;
   width: 68px;
+  z-index: 0;
 }
 
 .brandLoaderEmblem {
-  height: 34px;
+  filter: brightness(0) saturate(100%) invert(14%) sepia(26%) saturate(1830%) hue-rotate(177deg) brightness(91%) contrast(94%);
+  height: 30px;
   object-fit: contain;
-  width: 60px;
+  position: relative;
+  width: 52px;
   z-index: 1;
 }
 
