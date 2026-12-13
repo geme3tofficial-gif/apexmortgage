@@ -1,6 +1,7 @@
 import { AdminAuditAction, SecurityEventType } from "@/generated/prisma/client";
 import { getAuthenticatedUserId, isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
+import { getRequestActivityMetadata } from "@/lib/security/request-metadata";
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -39,6 +40,7 @@ export async function POST(
   }
 
   const { userId } = await context.params;
+  const metadata = getRequestActivityMetadata(request);
 
   if (!uuidPattern.test(userId)) {
     return Response.json({ error: "Invalid user ID." }, { status: 400 });
@@ -110,6 +112,10 @@ export async function POST(
         userId,
         actorUserId,
         eventType: SecurityEventType.ADMIN_UNLOCKED,
+        ipAddress: metadata.ipAddress,
+        ipSource: metadata.ipSource,
+        countryCode: metadata.countryCode,
+        userAgent: metadata.userAgent,
         summary: "Administrator unlocked customer sign-in.",
       },
     });

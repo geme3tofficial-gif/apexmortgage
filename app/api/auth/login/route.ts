@@ -87,6 +87,7 @@ export async function POST(request: Request) {
           ipAddress: metadata.ipAddress,
           ipSource: metadata.ipSource,
           countryCode: metadata.countryCode,
+          userAgent: metadata.userAgent,
           summary: "Sign-in blocked while account lock is active.",
         },
       });
@@ -103,6 +104,7 @@ export async function POST(request: Request) {
         ipAddress: metadata.ipAddress,
         ipSource: metadata.ipSource,
         countryCode: metadata.countryCode,
+        userAgent: metadata.userAgent,
         summary: "Password sign-in failed for a User ID without a linked email.",
       },
     });
@@ -118,26 +120,31 @@ export async function POST(request: Request) {
     await supabase.auth.signInWithPassword({ email, password });
 
   if (signInError) {
+    const invalidCredentials = signInError.code === "invalid_credentials";
     let locked = false;
 
     if (userId) {
       locked = await prisma.$transaction(async (transaction) => {
-        const state = await transaction.userSecurity.upsert({
-          where: { userId },
-          create: { userId, failedLoginCount: 1 },
-          update: { failedLoginCount: { increment: 1 } },
-          select: { failedLoginCount: true, lockedAt: true },
-        });
-        const shouldLock = !state.lockedAt && state.failedLoginCount >= 3;
+        let shouldLock = false;
 
-        if (shouldLock) {
-          await transaction.userSecurity.update({
+        if (invalidCredentials) {
+          const state = await transaction.userSecurity.upsert({
             where: { userId },
-            data: {
-              lockedAt: new Date(),
-              lockReason: "FAILED_LOGIN_ATTEMPTS",
-            },
+            create: { userId, failedLoginCount: 1 },
+            update: { failedLoginCount: { increment: 1 } },
+            select: { failedLoginCount: true, lockedAt: true },
           });
+          shouldLock = !state.lockedAt && state.failedLoginCount >= 3;
+
+          if (shouldLock) {
+            await transaction.userSecurity.update({
+              where: { userId },
+              data: {
+                lockedAt: new Date(),
+                lockReason: "FAILED_LOGIN_ATTEMPTS",
+              },
+            });
+          }
         }
 
         await transaction.securityEvent.create({
@@ -147,7 +154,8 @@ export async function POST(request: Request) {
             ipAddress: metadata.ipAddress,
             ipSource: metadata.ipSource,
             countryCode: metadata.countryCode,
-            summary: "Password sign-in failed.",
+            userAgent: metadata.userAgent,
+            summary: `Password sign-in failed (${signInError.code ?? "unknown error"}).`,
           },
         });
 
@@ -159,6 +167,7 @@ export async function POST(request: Request) {
               ipAddress: metadata.ipAddress,
               ipSource: metadata.ipSource,
               countryCode: metadata.countryCode,
+              userAgent: metadata.userAgent,
               summary: "Locked after three consecutive failed sign-ins.",
             },
           });
@@ -179,18 +188,43 @@ export async function POST(request: Request) {
           ipAddress: metadata.ipAddress,
           ipSource: metadata.ipSource,
           countryCode: metadata.countryCode,
+          userAgent: metadata.userAgent,
           summary: "Password sign-in failed for an unrecognized account.",
         },
       });
     }
 
+    if (locked) {
+      return Response.json({ error: lockedMessage }, { status: 423 });
+    }
+
+    if (signInError.code === "email_not_confirmed") {
+      return Response.json(
+        {
+          error:
+            "Confirm your email address before signing in. Check your inbox for the confirmation link.",
+        },
+        { status: 401 },
+      );
+    }
+
+    if (invalidCredentials) {
+      return Response.json(
+        { error: "Sign-in failed. Check your credentials and try again." },
+        { status: 401 },
+      );
+    }
+
+    if (signInError.status === 429) {
+      return Response.json(
+        { error: "Too many sign-in attempts. Please wait before trying again." },
+        { status: 429 },
+      );
+    }
+
     return Response.json(
-      {
-        error: locked
-          ? lockedMessage
-          : "Sign-in failed. Check your credentials and try again.",
-      },
-      { status: locked ? 423 : 401 },
+      { error: "Sign-in is temporarily unavailable. Please try again later." },
+      { status: 503 },
     );
   }
 
@@ -230,6 +264,7 @@ export async function POST(request: Request) {
         ipAddress: metadata.ipAddress,
         ipSource: metadata.ipSource,
         countryCode: metadata.countryCode,
+        userAgent: metadata.userAgent,
         summary: "Sign-in blocked while account lock is active.",
       },
     });
@@ -300,6 +335,7 @@ export async function POST(request: Request) {
           ipAddress: metadata.ipAddress,
           ipSource: metadata.ipSource,
           countryCode: metadata.countryCode,
+          userAgent: metadata.userAgent,
           summary: `New-country sign-in detected (${currentSecurity?.lastCountryCode} to ${metadata.countryCode}); outgoing transfers restricted.`,
         },
       });
@@ -311,6 +347,7 @@ export async function POST(request: Request) {
         ipAddress: metadata.ipAddress,
         ipSource: metadata.ipSource,
         countryCode: metadata.countryCode,
+        userAgent: metadata.userAgent,
         summary: "Password sign-in succeeded.",
       },
     });

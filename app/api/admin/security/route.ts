@@ -3,8 +3,11 @@ import { getAuthenticatedUserId } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
 
 type EmailRow = { id: string; email: string };
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const pageSize = 100;
 
-export async function GET() {
+export async function GET(request: Request) {
   const actorUserId = await getAuthenticatedUserId();
 
   if (!actorUserId) {
@@ -26,15 +29,22 @@ export async function GET() {
     );
   }
 
+  const cursor = new URL(request.url).searchParams.get("cursor");
+
+  if (cursor && !uuidPattern.test(cursor)) {
+    return Response.json({ error: "Invalid activity cursor." }, { status: 400 });
+  }
+
   const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   await prisma.securityEvent.deleteMany({
     where: { createdAt: { lt: cutoff } },
   });
 
-  const [events, lockedUsers] = await prisma.$transaction([
+  const [eventRows, lockedUsers] = await prisma.$transaction([
     prisma.securityEvent.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 200,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: pageSize + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       select: {
         id: true,
         userId: true,
@@ -42,6 +52,7 @@ export async function GET() {
         ipAddress: true,
         ipSource: true,
         countryCode: true,
+        userAgent: true,
         summary: true,
         createdAt: true,
       },
@@ -49,7 +60,6 @@ export async function GET() {
     prisma.userSecurity.findMany({
       where: { lockedAt: { not: null } },
       orderBy: { lockedAt: "desc" },
-      take: 200,
       select: {
         userId: true,
         failedLoginCount: true,
@@ -59,6 +69,9 @@ export async function GET() {
       },
     }),
   ]);
+  const hasMoreEvents = eventRows.length > pageSize;
+  const events = eventRows.slice(0, pageSize);
+  const nextCursor = hasMoreEvents ? events.at(-1)?.id ?? null : null;
   const userIds = [
     ...new Set([
       ...events.flatMap((event) => (event.userId ? [event.userId] : [])),
@@ -92,6 +105,7 @@ export async function GET() {
           ? (profileById.get(event.userId) ?? null)
           : null,
       })),
+      nextCursor,
       lockedUsers: lockedUsers.map((locked) => ({
         ...locked,
         lockedAt: locked.lockedAt?.toISOString() ?? null,

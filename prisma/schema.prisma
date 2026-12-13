@@ -306,6 +306,7 @@ model SecurityEvent {
   ipAddress   String?           @map("ip_address") @db.VarChar(45)
   ipSource    String?           @map("ip_source") @db.VarChar(32)
   countryCode String?           @map("country_code") @db.Char(2)
+  userAgent   String?           @map("user_agent") @db.VarChar(512)
   summary     String?           @db.VarChar(255)
   createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
 

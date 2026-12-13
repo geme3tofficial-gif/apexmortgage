@@ -90,6 +90,7 @@ export async function POST(request: Request) {
         ipAddress: metadata.ipAddress,
         ipSource: metadata.ipSource,
         countryCode: metadata.countryCode,
+        userAgent: metadata.userAgent,
         summary: "User ID reminder requested.",
       },
     });

@@ -10,6 +10,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Forbidden." }, { status: 403 });
   }
 
+  const metadata = getRequestActivityMetadata(request);
   const body = await readJsonObject(request);
   const code = body ? readString(body, "code", 8, 6) : null;
   if (!code || !/^\d{6,8}$/.test(code)) {
@@ -46,6 +47,17 @@ export async function POST(request: Request) {
   }
 
   if (security?.lockedAt) {
+    await prisma.securityEvent.create({
+      data: {
+        userId,
+        eventType: SecurityEventType.LOGIN_LOCKED,
+        ipAddress: metadata.ipAddress,
+        ipSource: metadata.ipSource,
+        countryCode: metadata.countryCode,
+        userAgent: metadata.userAgent,
+        summary: "MFA sign-in blocked while account lock is active.",
+      },
+    });
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) {
       throw new Error("Could not clear the locked user session.", {
@@ -84,7 +96,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const metadata = getRequestActivityMetadata(request);
   const countryChanged = Boolean(
     metadata.countryCode &&
       security?.lastCountryCode &&
@@ -122,6 +133,7 @@ export async function POST(request: Request) {
           ipAddress: metadata.ipAddress,
           ipSource: metadata.ipSource,
           countryCode: metadata.countryCode,
+          userAgent: metadata.userAgent,
           summary: `New-country sign-in detected (${security?.lastCountryCode} to ${metadata.countryCode}); outgoing transfers restricted.`,
         },
       });
@@ -133,6 +145,7 @@ export async function POST(request: Request) {
         ipAddress: metadata.ipAddress,
         ipSource: metadata.ipSource,
         countryCode: metadata.countryCode,
+        userAgent: metadata.userAgent,
         summary: "Password and authenticator sign-in succeeded.",
       },
     });
