@@ -30,22 +30,35 @@ export default function PaymentCard({
       <div className="payment-card-inner">
         <div className="payment-card-face payment-card-front">
           <div className="payment-card-header">
-            <Image
-              alt=""
-              className="payment-card-emblem"
-              height={48}
-              src="/images/surecrest-emblem.png"
-              width={86}
-            />
+            <div className="payment-card-brand">
+              <Image
+                alt=""
+                className="payment-card-emblem"
+                height={30}
+                src="/images/surecrest-emblem.png"
+                width={54}
+              />
+              <span className="payment-card-bank-name">Surecrest Bank</span>
+            </div>
             <span className="payment-card-debit">DEBIT</span>
           </div>
           <div aria-hidden="true" className="payment-card-chip-row">
-            <span className="payment-card-contactless">)))</span>
             <span className="payment-card-chip" />
+            <span className="payment-card-contactless">)))</span>
           </div>
-          <span className="payment-card-number">
-            •••• &nbsp; •••• &nbsp; •••• &nbsp; 4829
-          </span>
+          <div className="payment-card-bottom-row">
+            <span className="payment-card-number">•••• &nbsp; 4829</span>
+            <div className="payment-card-footer">
+              <Image
+                alt=""
+                aria-hidden="true"
+                className="payment-card-network-logo"
+                height={64}
+                src="/images/card network pic/mastercard no-bg.png"
+                width={80}
+              />
+            </div>
+          </div>
         </div>
         <div aria-hidden="true" className="payment-card-face payment-card-back">
           <span className="payment-card-back-stripe" />

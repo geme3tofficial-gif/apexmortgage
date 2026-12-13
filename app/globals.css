@@ -2316,6 +2316,7 @@ a {
 
 .payment-card-header,
 .payment-card-chip-row,
+.payment-card-bottom-row,
 .payment-card-number,
 .payment-card-footer,
 .payment-card-signature-row,
@@ -2325,16 +2326,31 @@ a {
 }
 
 .payment-card-header {
-  align-items: flex-start;
+  align-items: center;
   display: flex;
   justify-content: space-between;
 }
 
+.payment-card-brand {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
 .payment-card-emblem {
   display: block;
-  height: 48px;
+  flex: 0 0 auto;
+  height: 30px;
   object-fit: contain;
-  width: 86px;
+  width: 54px;
+}
+
+.payment-card-bank-name {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
 }
 
 .payment-card-debit {
@@ -2347,7 +2363,7 @@ a {
 .payment-card-chip-row {
   align-items: center;
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 12px;
 }
 
@@ -2384,14 +2400,39 @@ a {
   opacity: 0.8;
 }
 
+.payment-card-bottom-row {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  min-width: 0;
+  padding-left: 60px;
+}
+
 .payment-card-number {
   font-size: 13px;
   letter-spacing: 1px;
+  white-space: nowrap;
 }
 
 .payment-card-footer {
+  align-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 5px;
   font-size: 9px;
-  letter-spacing: 1.8px;
+  justify-content: flex-end;
+  letter-spacing: 0.4px;
+}
+
+.payment-card-network-logo {
+  background: #fff;
+  border-radius: 3px;
+  flex: 0 0 auto;
+  height: 52px;
+  object-fit: contain;
+  padding: 3px;
+  width: 65px;
 }
 
 .payment-card-back-stripe {
@@ -3266,6 +3307,42 @@ a {
 
   .payment-card.home-debit-card .payment-card-number {
     font-size: 10px;
+  }
+
+  .payment-card.home-debit-card .payment-card-bottom-row {
+    padding-left: 42px;
+  }
+
+  .payment-card.home-debit-card .payment-card-emblem {
+    height: 24px;
+    width: 43px;
+  }
+
+  .payment-card.home-debit-card .payment-card-bank-name {
+    font-size: 10px;
+  }
+
+  .payment-card.home-debit-card .payment-card-debit {
+    font-size: 8px;
+    letter-spacing: 1px;
+  }
+
+  .payment-card.home-debit-card .payment-card-chip {
+    height: 29px;
+    width: 38px;
+  }
+
+  .payment-card.home-debit-card .payment-card-chip-row {
+    gap: 8px;
+  }
+
+  .payment-card.home-debit-card .payment-card-contactless {
+    font-size: 11px;
+  }
+
+  .payment-card.home-debit-card .payment-card-network-logo {
+    height: 48px;
+    width: 60px;
   }
 }
 
