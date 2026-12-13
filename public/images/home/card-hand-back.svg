@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 220" fill="none">
+  <defs>
+    <linearGradient id="hand-back-skin" x1="25" y1="81" x2="105" y2="191" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f4c8a8"/>
+      <stop offset=".52" stop-color="#d89c76"/>
+      <stop offset="1" stop-color="#ad6e52"/>
+    </linearGradient>
+    <filter id="hand-back-shadow" x="-18" y="45" width="176" height="180" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+  </defs>
+  <path
+    d="M-5 218c-2-26 4-49 20-67l29-34c10-12 17-28 25-43 7-14 21-19 34-12 13 7 16 21 9 35l-15 30c18 0 34 8 47 23l20 24v44H-5Z"
+    fill="#132841"
+    filter="url(#hand-back-shadow)"
+    opacity=".24"
+  />
+  <path
+    d="M-5 218c-2-26 4-49 20-67l29-34c10-12 17-28 25-43 7-14 21-19 34-12 13 7 16 21 9 35l-15 30c18 0 34 8 47 23l20 24v44H-5Z"
+    fill="url(#hand-back-skin)"
+  />
+  <path
+    d="M111 77c-5 7-8 15-10 24M82 69c-5 8-7 17-6 26M54 82c-4 7-5 15-3 23M38 151c9 5 18 10 27 16"
+    stroke="#a96850"
+    stroke-linecap="round"
+    stroke-opacity=".48"
+    stroke-width="4"
+  />
+  <path
+    d="M105 82c4 6 8 13 10 20M77 75c4 6 6 13 7 20"
+    stroke="#f4c8a8"
+    stroke-linecap="round"
+    stroke-opacity=".58"
+    stroke-width="3"
+  />
+</svg>

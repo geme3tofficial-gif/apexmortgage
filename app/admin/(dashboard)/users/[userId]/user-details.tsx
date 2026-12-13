@@ -27,6 +27,7 @@ type UserDetails = {
       balance: string;
       status: string;
       verificationStatus: string;
+      transferSuspended: boolean;
       isDemo: boolean;
     }>;
   };
@@ -42,6 +43,18 @@ type UserDetails = {
     changedFields: string | null;
     reason: string;
     createdAt: string;
+  }>;
+  suspensionAppeals: Array<{
+    id: string;
+    accountId: string;
+    accountType: string;
+    accountNumberLastFour: string;
+    email: string;
+    reason: string;
+    securityQuestionsPassed: boolean;
+    status: string;
+    createdAt: string;
+    updatedAt: string;
   }>;
 };
 
@@ -150,6 +163,56 @@ export default function AdminUserDetails() {
     setMessage("Sign-in lock cleared and recorded in the audit log.");
   }
 
+  async function toggleTransferSuspension(account: UserDetails["user"]["accounts"][number]) {
+    const suspended = !account.transferSuspended;
+    const reason = window.prompt(
+      `Enter the reason for ${suspended ? "suspending" : "restoring"} transfers:`,
+    );
+    if (!reason) return;
+    setError("");
+    const response = await fetch(
+      `/api/admin/accounts/${encodeURIComponent(account.id)}/review`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: account.status,
+          verificationStatus: account.verificationStatus,
+          transferSuspended: suspended,
+          reason,
+        }),
+      },
+    );
+    const result = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      setError(result.error ?? "Could not update transfer access.");
+      return;
+    }
+    await loadUser();
+    setMessage(`Transfers ${suspended ? "suspended" : "restored"} and recorded in the audit log.`);
+  }
+
+  async function updateAppealStatus(appealId: string, status: string) {
+    const reason = window.prompt(`Enter the reason for marking this appeal ${status.toLowerCase()}:`);
+    if (!reason) return;
+    setError("");
+    const response = await fetch(
+      `/api/admin/suspension-appeals/${encodeURIComponent(appealId)}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status, reason }),
+      },
+    );
+    const result = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      setError(result.error ?? "Could not update the appeal.");
+      return;
+    }
+    await loadUser();
+    setMessage("Appeal status updated and recorded in the audit log.");
+  }
+
   if (!data) {
     return (
       <div className={styles.loading} role={error ? "alert" : undefined}>
@@ -207,22 +270,76 @@ export default function AdminUserDetails() {
         </form>
       </section>
       <section className={styles.panel}>
-        <div className={styles.panelHeading}><div><h2>Accounts</h2><p>Account identifiers are masked.</p></div></div>
+        <div className={styles.panelHeading}><div><h2>Accounts</h2><p>Account identifiers are masked. Transfer suspensions are managed per account.</p></div></div>
         {user.accounts.length === 0 ? <p className={styles.emptyState}>No accounts.</p> : (
           <div className={styles.tableWrap}>
             <table className={styles.dataTable}>
-              <thead><tr><th>Account</th><th>Balance</th><th>Status</th><th>Verification</th><th>Mode</th></tr></thead>
+              <thead><tr><th>Account</th><th>Balance</th><th>Status</th><th>Verification</th><th>Transfers</th><th>Mode</th></tr></thead>
               <tbody>{user.accounts.map((account) => (
                 <tr key={account.id}>
                   <td>{account.accountType.toLowerCase()} · ending {account.accountNumberLastFour}</td>
                   <td>{account.currency} {account.balance}</td>
                   <td>{account.status.toLowerCase()}</td>
                   <td>{account.verificationStatus.toLowerCase()}</td>
+                  <td>
+                    <button
+                      className={styles.secondaryButton}
+                      onClick={() => void toggleTransferSuspension(account)}
+                      type="button"
+                    >
+                      {account.transferSuspended ? "Restore" : "Suspend"}
+                    </button>
+                    {account.transferSuspended && <small>Suspended</small>}
+                  </td>
                   <td>{account.isDemo ? "Demo" : "Live"}</td>
                 </tr>
               ))}</tbody>
             </table>
           </div>
+        )}
+      </section>
+      <section className={styles.panel}>
+        <div className={styles.panelHeading}>
+          <div><h2>Transfer suspension appeals</h2><p>Customer-submitted requests for review. Security answers are never stored or shown here.</p></div>
+        </div>
+        {data.suspensionAppeals.length === 0 ? (
+          <p className={styles.emptyState}>No suspension appeals.</p>
+        ) : (
+          <ul className={styles.activityList}>
+            {data.suspensionAppeals.map((appeal) => (
+              <li key={appeal.id}>
+                <div>
+                  <strong>{appeal.accountType.toLowerCase()} · ending {appeal.accountNumberLastFour}</strong>
+                  <span>{appeal.email} · {formatDate(appeal.createdAt)}</span>
+                  <span>{appeal.reason}</span>
+                  <span>
+                    Identity check: {appeal.securityQuestionsPassed ? "security questions passed" : "manual review"}
+                  </span>
+                  <span>Status: {appeal.status.replaceAll("_", " ").toLowerCase()}</span>
+                </div>
+                {appeal.status !== "RESOLVED" && (
+                  <div className={styles.inlineActions}>
+                    {appeal.status === "OPEN" && (
+                      <button
+                        className={styles.secondaryButton}
+                        onClick={() => void updateAppealStatus(appeal.id, "IN_PROGRESS")}
+                        type="button"
+                      >
+                        Start review
+                      </button>
+                    )}
+                    <button
+                      className={styles.primaryButton}
+                      onClick={() => void updateAppealStatus(appeal.id, "RESOLVED")}
+                      type="button"
+                    >
+                      Resolve appeal
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </section>
       <section className={styles.panel}>

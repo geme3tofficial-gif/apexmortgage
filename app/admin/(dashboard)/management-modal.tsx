@@ -27,6 +27,8 @@ type ManagedAccount = {
   statusReason: string | null;
   verificationStatus: string;
   transferAccess: boolean;
+  transferSuspended: boolean;
+  transferSuspensionReason: string | null;
   hasVerificationDocument: boolean;
   isDemo: boolean;
   createdAt: string;
@@ -256,6 +258,7 @@ export default function ManagementModal({
           body: JSON.stringify({
             status: form.get("status"),
             verificationStatus: form.get("verificationStatus"),
+            transferSuspended: form.get("transferSuspended") === "on",
             reason: form.get("reason"),
           }),
         },
@@ -687,6 +690,14 @@ export default function ManagementModal({
                           value={account.transferAccess ? "Enabled" : "Disabled"}
                         />
                         <Detail
+                          label="Outgoing transfers"
+                          value={
+                            account.transferSuspended
+                              ? `Suspended${account.transferSuspensionReason ? `: ${account.transferSuspensionReason}` : ""}`
+                              : "Available"
+                          }
+                        />
+                        <Detail
                           label="Verification document"
                           value={
                             account.hasVerificationDocument
@@ -713,7 +724,7 @@ export default function ManagementModal({
                       </dl>
                       <form
                         className={styles.reviewForm}
-                        key={`${account.id}-${account.status}-${account.verificationStatus}`}
+                        key={`${account.id}-${account.status}-${account.verificationStatus}-${account.transferSuspended}`}
                         onSubmit={(event) => void reviewAccount(event, account)}
                       >
                         <label>
@@ -734,6 +745,14 @@ export default function ManagementModal({
                             <option value="VERIFIED">Verified</option>
                             <option value="REJECTED">Rejected</option>
                           </select>
+                        </label>
+                        <label className={styles.reviewToggle}>
+                          <input
+                            defaultChecked={account.transferSuspended}
+                            name="transferSuspended"
+                            type="checkbox"
+                          />
+                          <span>Suspend outgoing transfers for this account</span>
                         </label>
                         <label className={styles.reasonField}>
                           <span>Review reason</span>

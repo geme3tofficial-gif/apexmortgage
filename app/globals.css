@@ -867,6 +867,10 @@ a {
   margin: 0;
 }
 
+.auth-logo-bar .brand-emblem {
+  filter: brightness(0) saturate(100%) invert(14%) sepia(26%) saturate(1830%) hue-rotate(177deg) brightness(91%) contrast(94%);
+}
+
 .auth-logo-bar .brand-caption {
   color: #806225;
 }
@@ -1199,6 +1203,22 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .auth-toast {
     transition: none;
+  }
+
+  .info-strip-track {
+    animation: none;
+    width: 100%;
+  }
+
+  .info-strip-group[aria-hidden="true"] {
+    display: none;
+  }
+
+  .info-strip-group {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    padding-right: 0;
+    white-space: normal;
   }
 }
 
@@ -1705,14 +1725,59 @@ a {
 .info-strip-inner {
   align-items: center;
   display: flex;
-  gap: 10px;
-  min-height: 48px;
+  gap: 12px;
+  min-height: 50px;
 }
 
-.info-strip-inner p {
+.info-strip-window {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.info-strip-track {
+  animation: surecrestInfoScroll 48s linear infinite;
+  display: flex;
+  width: max-content;
+}
+
+.info-strip-group {
+  align-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  padding-right: 30px;
+  white-space: nowrap;
+}
+
+.info-strip-item {
+  align-items: center;
+  display: inline-flex;
   font-size: 12px;
+  gap: 30px;
   line-height: 1.55;
-  margin: 0;
+}
+
+.info-strip-separator {
+  color: var(--gold);
+  flex: 0 0 auto;
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+.info-strip:focus-visible {
+  outline: 3px solid rgb(17 43 80 / 25%);
+  outline-offset: -3px;
+}
+
+.info-strip:hover .info-strip-track,
+.info-strip:focus-within .info-strip-track {
+  animation-play-state: paused;
+}
+
+@keyframes surecrestInfoScroll {
+  to {
+    transform: translateX(-50%);
+  }
 }
 
 .info-icon {
@@ -2187,22 +2252,58 @@ a {
 
 .payment-card {
   aspect-ratio: 1.59;
+  filter: drop-shadow(0 20px 24px rgba(17, 43, 80, 0.24));
+  perspective: 1200px;
+  position: relative;
+  width: 100%;
+}
+
+.payment-card-thumb {
+  display: none;
+}
+
+.payment-card-inner {
+  animation: paymentCardFlip 13s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  width: 100%;
+}
+
+.payment-card:hover .payment-card-inner {
+  animation-play-state: paused;
+}
+
+.payment-card:hover .payment-card-thumb {
+  animation-play-state: paused;
+}
+
+.payment-card-face {
   background:
     radial-gradient(circle at 75% 12%, rgba(255, 255, 255, 0.15), transparent 34%),
     linear-gradient(135deg, #19385e, #102644);
   border: 1px solid rgba(200, 162, 83, 0.66);
   border-radius: 14px;
-  box-shadow: 0 20px 40px rgba(64, 24, 35, 0.22);
+  backface-visibility: hidden;
   color: #fff;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   overflow: hidden;
   padding: 25px;
-  position: relative;
+  position: absolute;
+  inset: 0;
+  -webkit-backface-visibility: hidden;
 }
 
-.payment-card::after {
+.payment-card-back {
+  background:
+    radial-gradient(circle at 90% 90%, rgba(200, 162, 83, 0.14), transparent 30%),
+    linear-gradient(135deg, #19385e, #102644);
+  transform: rotateY(180deg);
+}
+
+.payment-card-face::after {
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 50%;
   content: "";
@@ -2213,15 +2314,20 @@ a {
   width: 260px;
 }
 
-.payment-card-brand,
+.payment-card-header,
+.payment-card-chip-row,
 .payment-card-number,
-.payment-card-footer {
+.payment-card-footer,
+.payment-card-signature-row,
+.payment-card-back-number {
   position: relative;
   z-index: 1;
 }
 
-.payment-card-brand {
-  display: block;
+.payment-card-header {
+  align-items: flex-start;
+  display: flex;
+  justify-content: space-between;
 }
 
 .payment-card-emblem {
@@ -2232,12 +2338,17 @@ a {
 }
 
 .payment-card-debit {
-  align-self: flex-end;
   font-size: 9px;
   letter-spacing: 1.5px;
+  margin-left: auto;
   opacity: 0.85;
-  position: relative;
-  z-index: 1;
+}
+
+.payment-card-chip-row {
+  align-items: center;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
 }
 
 .payment-card-chip {
@@ -2245,17 +2356,32 @@ a {
   border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: 5px;
   height: 35px;
+  overflow: hidden;
+  position: relative;
   width: 45px;
+}
+
+.payment-card-chip::before {
+  background:
+    linear-gradient(90deg, transparent 32%, rgba(104, 78, 35, 0.26) 33%, transparent 35%, transparent 65%, rgba(104, 78, 35, 0.26) 67%, transparent 68%),
+    linear-gradient(0deg, transparent 47%, rgba(104, 78, 35, 0.24) 49%, transparent 52%);
+  content: "";
+  inset: 4px;
+  position: absolute;
+}
+
+.payment-card-chip::after {
+  border: 1px solid rgba(104, 78, 35, 0.24);
+  border-radius: 3px;
+  content: "";
+  inset: 4px;
+  position: absolute;
 }
 
 .payment-card-contactless {
   font-size: 13px;
   letter-spacing: -3px;
-  margin-left: 52px;
-  margin-top: -30px;
   opacity: 0.8;
-  position: relative;
-  z-index: 1;
 }
 
 .payment-card-number {
@@ -2266,6 +2392,105 @@ a {
 .payment-card-footer {
   font-size: 9px;
   letter-spacing: 1.8px;
+}
+
+.payment-card-back-stripe {
+  background: #101923;
+  height: 36px;
+  margin: 5px -25px 0;
+  position: relative;
+  z-index: 1;
+}
+
+.payment-card-signature-row {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+}
+
+.payment-card-signature {
+  background: #f5f2e9;
+  border-radius: 3px;
+  color: #3d4c60;
+  flex: 1;
+  font-size: 8px;
+  letter-spacing: 1px;
+  min-height: 28px;
+  padding: 8px;
+}
+
+.payment-card-cvv {
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 8px;
+  letter-spacing: 1px;
+}
+
+.payment-card-cvv strong {
+  color: #fff;
+  font-size: 11px;
+  margin-left: 4px;
+}
+
+.payment-card-back-number {
+  display: grid;
+  gap: 7px;
+}
+
+.payment-card-back-number span {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 8px;
+  letter-spacing: 1.5px;
+}
+
+.payment-card-back-number strong {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 1px;
+}
+
+@keyframes paymentCardFlip {
+  0%,
+  35% {
+    transform: rotateY(0);
+  }
+
+  45%,
+  80% {
+    transform: rotateY(180deg);
+  }
+
+  90%,
+  100% {
+    transform: rotateY(360deg);
+  }
+}
+
+@keyframes paymentCardHandFront {
+  0%,
+  35%,
+  90%,
+  100% {
+    opacity: 1;
+  }
+
+  45%,
+  80% {
+    opacity: 0;
+  }
+}
+
+@keyframes paymentCardHandBack {
+  0%,
+  35%,
+  90%,
+  100% {
+    opacity: 0;
+  }
+
+  45%,
+  80% {
+    opacity: 1;
+  }
 }
 
 .credit-spotlight-copy {
@@ -2762,7 +2987,7 @@ a {
     min-height: 55px;
   }
 
-  .info-strip-inner p {
+  .info-strip-item {
     font-size: 11px;
   }
 
@@ -2882,9 +3107,35 @@ a {
 }
 
 .payment-card.home-debit-card {
-  max-width: 430px;
-  transform: perspective(1000px) rotateY(-12deg) rotateZ(-5deg);
-  width: 100%;
+  max-width: 390px;
+  transform: perspective(1000px) rotateY(-6deg) rotateZ(-2.5deg);
+  width: 90%;
+}
+
+.payment-card.home-debit-card .payment-card-inner {
+  position: relative;
+  z-index: 1;
+}
+
+.payment-card.home-debit-card .payment-card-thumb {
+  display: block;
+  height: auto;
+  pointer-events: none;
+  position: absolute;
+  top: 53%;
+  transform: rotate(-8deg);
+  width: 22%;
+  z-index: 2;
+}
+
+.payment-card.home-debit-card .payment-card-thumb-front {
+  animation: paymentCardHandFront 13s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  left: -5%;
+}
+
+.payment-card.home-debit-card .payment-card-thumb-back {
+  animation: paymentCardHandBack 13s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  left: -5%;
 }
 
 .payment-card.credit-spotlight-card {
@@ -2916,7 +3167,12 @@ a {
 
   .home-hero-visual {
     grid-column: 1;
-    min-height: 270px;
+    min-height: 365px;
+  }
+
+  .payment-card.home-debit-card {
+    max-width: 390px;
+    width: 86vw;
   }
 }
 
@@ -2989,15 +3245,23 @@ a {
   }
 
   .home-hero-visual {
-    min-height: 225px;
+    min-height: 400px;
   }
 
   .payment-card.home-debit-card {
+    max-width: 340px;
+    transform: perspective(1000px) rotateY(-3deg) rotateZ(-1.5deg);
+    width: 82vw;
+  }
+
+  .payment-card.home-debit-card .payment-card-face {
     border-radius: 12px;
-    max-width: 350px;
     padding: 20px;
-    transform: perspective(1000px) rotateY(-8deg) rotateZ(-4deg);
-    width: 86vw;
+  }
+
+  .payment-card.home-debit-card .payment-card-back-stripe {
+    margin-left: -20px;
+    margin-right: -20px;
   }
 
   .payment-card.home-debit-card .payment-card-number {
@@ -3447,5 +3711,27 @@ a {
     align-items: flex-start;
     flex-direction: column;
     padding: 27px 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .payment-card-inner {
+    animation: none;
+    transform: none;
+  }
+
+  .payment-card-thumb-front {
+    animation: none;
+    opacity: 1;
+    transform: rotate(-8deg);
+  }
+
+  .payment-card-thumb-back {
+    animation: none;
+    opacity: 0;
+  }
+
+  .payment-card-back {
+    display: none;
   }
 }

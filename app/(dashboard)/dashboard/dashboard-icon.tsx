@@ -28,14 +28,7 @@ export default function DashboardIcon({ name }: { name: DashboardIconName }) {
       );
       break;
     case "transactions":
-      icon = (
-        <>
-          <path d="M5 6h14M5 12h14M5 18h14" />
-          <circle cx="3" cy="6" r=".5" />
-          <circle cx="3" cy="12" r=".5" />
-          <circle cx="3" cy="18" r=".5" />
-        </>
-      );
+      icon = <path d="M4 7h15l-3-3m4 13H5l3 3" />;
       break;
     case "recipients":
       icon = (

@@ -44,10 +44,31 @@
 }
 
 .brandEmblem {
+  filter: brightness(0) saturate(100%) invert(14%) sepia(26%) saturate(1830%) hue-rotate(177deg) brightness(91%) contrast(94%);
   flex: 0 0 auto;
   height: 30px;
   object-fit: contain;
   width: 52px;
+}
+
+.topbarLeading {
+  display: none;
+}
+
+.topbarBrand {
+  align-items: center;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 36px;
+  justify-content: center;
+  width: 42px;
+}
+
+.topbarBrandEmblem {
+  filter: brightness(0) saturate(100%) invert(14%) sepia(26%) saturate(1830%) hue-rotate(177deg) brightness(91%) contrast(94%);
+  height: 27px;
+  object-fit: contain;
+  width: 42px;
 }
 
 .sidebarSection {
@@ -88,9 +109,17 @@
 }
 
 .navLink:hover,
-.navLinkActive {
-  background: var(--gold-soft);
-  color: var(--navy);
+.navLink:active,
+.navLinkActive,
+.navLink:focus-visible {
+  background: var(--navy);
+  box-shadow: inset 3px 0 var(--gold);
+  color: #fff;
+}
+
+.navLink:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 
 .navLinkActive {
@@ -99,13 +128,29 @@
 
 .navIcon {
   align-items: center;
-  color: #8293a3;
+  background: var(--blue-soft);
+  border-radius: 7px;
+  color: var(--navy);
   display: inline-flex;
-  flex: 0 0 19px;
+  flex: 0 0 28px;
+  height: 28px;
   justify-content: center;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
-.navLinkActive .navIcon {
+.navLink:hover .navIcon,
+.navLink:active .navIcon,
+.navLinkActive .navIcon,
+.navLink:focus-visible .navIcon {
+  background: rgb(255 255 255 / 14%);
+  color: var(--gold);
+}
+
+.sidebarLogout svg {
+  color: #a78031;
+}
+
+.sidebarLogout:hover svg {
   color: var(--navy);
 }
 
@@ -1079,6 +1124,7 @@
 
 .notice,
 .alert,
+.transferSuspensionBanner,
 .success {
   border-radius: 8px;
   font-size: 13px;
@@ -1098,6 +1144,20 @@
   border: 1px solid #c9dceb;
   border-left: 4px solid var(--blue);
   color: #173f65;
+}
+
+.transferSuspensionBanner {
+  background: #fff7e6;
+  border: 1px solid #ead7a8;
+  border-left: 4px solid var(--gold);
+  color: #574216;
+  position: relative;
+}
+
+.transferSuspensionBanner a {
+  color: var(--navy);
+  font-weight: 700;
+  text-decoration: underline;
 }
 
 .success {
@@ -1428,6 +1488,21 @@
     width: 40px;
   }
 
+  .topbarLeading {
+    align-items: center;
+    display: flex;
+    flex: 0 0 auto;
+    gap: 2px;
+  }
+
+  .topbarTitle {
+    min-width: 0;
+  }
+
+  .topbarTitle span {
+    display: none;
+  }
+
   .mobileMenuButton span {
     background: var(--navy);
     border-radius: 2px;
@@ -1671,6 +1746,11 @@
   justify-content: space-between;
 }
 
+.overviewCardAccountMeta,
+.overviewCardBalance {
+  display: none;
+}
+
 .overviewCardEmblem {
   display: block;
   height: 30px;
@@ -1689,18 +1769,14 @@
   width: 35px;
 }
 
+.overviewCardChipMobile {
+  display: none;
+}
+
 .overviewCardNumber {
   font-size: clamp(12px, 1.4vw, 15px);
   letter-spacing: 1.15px;
   white-space: nowrap;
-}
-
-.overviewCardType {
-  align-self: flex-end;
-  color: rgb(255 255 255 / 78%);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 1.4px;
 }
 
 .overviewMetrics {
@@ -1975,11 +2051,77 @@
   }
 
   .overviewAccountCard {
+    background: transparent;
+    border: 0;
     grid-template-columns: 1fr;
+    padding: 0;
+  }
+
+  .overviewAccountDetails {
+    display: none;
   }
 
   .overviewBankCard {
     max-width: 420px;
+  }
+
+  .overviewCardAccountMeta {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .overviewCardStatusGroup {
+    align-items: flex-end;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .overviewCardChipDesktop {
+    display: none;
+  }
+
+  .overviewCardChipMobile {
+    display: block;
+  }
+
+  .overviewCardAccountType {
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+  }
+
+  .overviewCardStatus {
+    background: rgb(255 255 255 / 15%);
+    border: 1px solid rgb(255 255 255 / 34%);
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 650;
+    padding: 4px 9px;
+    text-transform: capitalize;
+  }
+
+  .overviewCardBalance {
+    display: grid;
+    gap: 3px;
+  }
+
+  .overviewCardBalance > span {
+    color: rgb(255 255 255 / 80%);
+    font-size: 10px;
+  }
+
+  .overviewCardBalance strong {
+    font-size: clamp(22px, 6vw, 28px);
+    font-weight: 650;
+    letter-spacing: -0.5px;
+    line-height: 1.1;
+  }
+
+  .overviewMetrics .overviewMetric:first-child {
+    display: none;
   }
 
   .overviewActionGrid {

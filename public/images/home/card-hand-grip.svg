@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 220" fill="none">
+  <defs>
+    <linearGradient id="grip-skin" x1="25" y1="81" x2="105" y2="191" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f4c8a8"/>
+      <stop offset=".52" stop-color="#d89c76"/>
+      <stop offset="1" stop-color="#ad6e52"/>
+    </linearGradient>
+    <linearGradient id="grip-nail" x1="52" y1="81" x2="78" y2="111" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f7e0d1"/>
+      <stop offset="1" stop-color="#dcae94"/>
+    </linearGradient>
+    <filter id="grip-shadow" x="0" y="52" width="140" height="168" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+  </defs>
+  <path
+    d="M-5 218c-2-26 4-49 20-67l29-34c10-12 17-28 25-43 7-14 21-19 34-12 13 7 16 21 9 35l-15 30c18 0 34 8 47 23l20 24v44H-5Z"
+    fill="#132841"
+    filter="url(#grip-shadow)"
+    opacity=".24"
+  />
+  <path
+    d="M-5 218c-2-26 4-49 20-67l29-34c10-12 17-28 25-43 7-14 21-19 34-12 13 7 16 21 9 35l-15 30c18 0 34 8 47 23l20 24v44H-5Z"
+    fill="url(#grip-skin)"
+  />
+  <path
+    d="M62 88c5-12 18-17 29-11 10 5 13 17 8 28l-8 17c-9 5-21 1-27-7l-6-8 4-19Z"
+    fill="url(#grip-nail)"
+    stroke="#c48666"
+    stroke-width="2"
+  />
+  <path d="M33 153c9 5 18 10 27 16M99 143c10 2 19 7 26 15" stroke="#f4c8a8" stroke-linecap="round" stroke-opacity=".62" stroke-width="4"/>
+</svg>

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import DeleteUserDialog from "../delete-user-dialog";
 import ManagementModal from "../management-modal";
 import styles from "../../admin.module.css";
 
@@ -42,6 +43,10 @@ export default function AdminUsersPage() {
   const [page, setPage] = useState(1);
   const [error, setError] = useState("");
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [deletingUser, setDeletingUser] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
 
   const loadUsers = useCallback(async () => {
     const params = new URLSearchParams({ page: String(page) });
@@ -174,13 +179,27 @@ export default function AdminUsersPage() {
                     </td>
                     <td>{formatDate(user.updatedAt)}</td>
                     <td>
-                      <button
-                        className={styles.textButton}
-                        onClick={() => setSelectedUserId(user.id)}
-                        type="button"
-                      >
-                        Manage
-                      </button>
+                      <div className={styles.rowActions}>
+                        <button
+                          className={styles.textButton}
+                          onClick={() => setSelectedUserId(user.id)}
+                          type="button"
+                        >
+                          Manage
+                        </button>
+                        <button
+                          className={styles.textButton}
+                          onClick={() =>
+                            setDeletingUser({
+                              id: user.id,
+                              name: `${user.firstName} ${user.lastName}`,
+                            })
+                          }
+                          type="button"
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -215,6 +234,22 @@ export default function AdminUsersPage() {
           onClose={() => setSelectedUserId(null)}
           onUpdated={loadUsers}
           userId={selectedUserId}
+        />
+      )}
+      {deletingUser && (
+        <DeleteUserDialog
+          onClose={() => setDeletingUser(null)}
+          onDeleted={async () => {
+            try {
+              await loadUsers();
+            } catch {
+              setError(
+                "The user data was deleted, but the list could not be refreshed. Reload the page.",
+              );
+            }
+          }}
+          userId={deletingUser.id}
+          userName={deletingUser.name}
         />
       )}
     </div>

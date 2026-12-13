@@ -33,6 +33,8 @@ enum VerificationStatus {
 
 enum AdminAuditAction {
   ACCOUNT_STATUS_CHANGED
+  TRANSFER_SUSPENSION_CHANGED
+  SUSPENSION_APPEAL_STATUS_CHANGED
   VERIFICATION_STATUS_CHANGED
   USER_PROFILE_UPDATED
   USER_SECURITY_UNLOCKED
@@ -40,6 +42,7 @@ enum AdminAuditAction {
   USER_ACCESS_DEACTIVATED
   USER_LOGIN_REMOVED
   USER_ACCOUNTS_CLOSED
+  USER_DATA_PURGED
 
   @@map("admin_audit_action")
 }
@@ -193,6 +196,7 @@ model User {
   cardRequests            CardRequest[]
   loanApplications        LoanApplication[]
   supportTickets          SupportTicket[]
+  suspensionAppeals       SuspensionAppeal[]
 
   @@map("users")
 }
@@ -222,6 +226,8 @@ model Account {
   status                   AccountStatus                 @default(ACTIVE)
   statusReason             String?                       @map("status_reason") @db.Text
   transferAccess           Boolean                       @default(false) @map("transfer_access")
+  transferSuspended        Boolean                       @default(false) @map("transfer_suspended")
+  transferSuspensionReason String?                       @map("transfer_suspension_reason") @db.VarChar(500)
   verificationDocumentPath String?                       @map("verification_document_path") @db.VarChar(512)
   createdAt                DateTime                      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime                      @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -231,6 +237,7 @@ model Account {
   ledgerEntries            LedgerEntry[]
   adjustmentNotifications  AdminAdjustmentNotification[]
   externalTransfers        ExternalTransfer[]
+  suspensionAppeals        SuspensionAppeal[]
 
   @@index([userId])
   @@map("accounts")
@@ -257,14 +264,38 @@ model AdminAuditLog {
 }
 
 model UserSecurity {
-  userId           String    @id @map("user_id") @db.Uuid
-  failedLoginCount Int       @default(0) @map("failed_login_count")
-  lockedAt         DateTime? @map("locked_at") @db.Timestamptz(6)
-  lockReason       String?   @map("lock_reason") @db.VarChar(255)
-  lastCountryCode  String?   @map("last_country_code") @db.Char(2)
-  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  userId                        String    @id @map("user_id") @db.Uuid
+  failedLoginCount              Int       @default(0) @map("failed_login_count")
+  lockedAt                      DateTime? @map("locked_at") @db.Timestamptz(6)
+  lockReason                    String?   @map("lock_reason") @db.VarChar(255)
+  lastCountryCode               String?   @map("last_country_code") @db.Char(2)
+  securityQuestion1             String?   @map("security_question_1") @db.VarChar(160)
+  securityAnswerHash1           String?   @map("security_answer_hash_1") @db.VarChar(161)
+  securityQuestion2             String?   @map("security_question_2") @db.VarChar(160)
+  securityAnswerHash2           String?   @map("security_answer_hash_2") @db.VarChar(161)
+  appealVerificationFailedCount Int       @default(0) @map("appeal_verification_failed_count")
+  appealVerificationLockedUntil DateTime? @map("appeal_verification_locked_until") @db.Timestamptz(6)
+  updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("user_security")
+}
+
+model SuspensionAppeal {
+  id                      String              @id @default(uuid()) @db.Uuid
+  userId                  String              @map("user_id") @db.Uuid
+  accountId               String              @map("account_id") @db.Uuid
+  email                   String              @db.VarChar(254)
+  reason                  String              @db.VarChar(4000)
+  securityQuestionsPassed Boolean             @default(false) @map("security_questions_passed")
+  status                  SupportTicketStatus @default(OPEN)
+  createdAt               DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user                    User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  account                 Account             @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([accountId, status])
+  @@map("suspension_appeals")
 }
 
 model SecurityEvent {

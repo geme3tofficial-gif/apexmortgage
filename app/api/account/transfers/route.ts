@@ -12,6 +12,8 @@ import { prisma } from "@/lib/prisma";
 import { isDemoModeEnabled } from "@/lib/security/demo-mode";
 
 const maximumDemoAmount = new Prisma.Decimal("10000.00");
+const transferSuspensionMessage =
+  "Your account has been temporarily suspended due to our money transfer policy. Please contact an administrator.";
 const externalTransferRails: Record<string, ExternalTransferRail> = {
   ach: ExternalTransferRail.ACH,
   wire: ExternalTransferRail.WIRE,
@@ -66,10 +68,15 @@ async function createExternalDemoTransfer(
           id: sourceAccountId,
           userId,
           isDemo: true,
-          status: AccountStatus.ACTIVE,
-          transferAccess: true,
         },
-        select: { id: true, currency: true, balance: true },
+        select: {
+          id: true,
+          currency: true,
+          balance: true,
+          status: true,
+          transferAccess: true,
+          transferSuspended: true,
+        },
       }),
       transaction.recipient.findFirst({
         where: { id: recipientId, userId, isActive: true },
@@ -78,6 +85,14 @@ async function createExternalDemoTransfer(
     ]);
 
     if (!source || !recipient) {
+      return { error: "The source account or recipient is unavailable." };
+    }
+
+    if (source.transferSuspended) {
+      return { error: transferSuspensionMessage, code: "TRANSFER_SUSPENDED" };
+    }
+
+    if (source.status !== AccountStatus.ACTIVE || !source.transferAccess) {
       return { error: "The source account or recipient is unavailable." };
     }
 
@@ -93,6 +108,7 @@ async function createExternalDemoTransfer(
         balance: source.balance,
         status: AccountStatus.ACTIVE,
         transferAccess: true,
+        transferSuspended: false,
       },
       data: { balance: sourceBalance },
     });
@@ -141,7 +157,11 @@ async function createExternalDemoTransfer(
   });
 
   if ("error" in result) {
-    return Response.json({ error: result.error }, { status: 400 });
+    const code = "code" in result ? result.code : undefined;
+    return Response.json(
+      { error: result.error, ...(code ? { code } : {}) },
+      { status: code === "TRANSFER_SUSPENDED" ? 423 : 400 },
+    );
   }
 
   return Response.json(result, {
@@ -215,13 +235,14 @@ export async function POST(request: Request) {
         id: sourceAccountId,
         userId,
         isDemo: true,
-        status: AccountStatus.ACTIVE,
-        transferAccess: true,
       },
       select: {
         id: true,
         currency: true,
         balance: true,
+        status: true,
+        transferAccess: true,
+        transferSuspended: true,
       },
     });
 
@@ -238,6 +259,14 @@ export async function POST(request: Request) {
     });
 
     if (!source || !destination) {
+      return { error: "The source or destination account is unavailable." };
+    }
+
+    if (source.transferSuspended) {
+      return { error: transferSuspensionMessage, code: "TRANSFER_SUSPENDED" };
+    }
+
+    if (source.status !== AccountStatus.ACTIVE || !source.transferAccess) {
       return { error: "The source or destination account is unavailable." };
     }
 
@@ -263,6 +292,7 @@ export async function POST(request: Request) {
         balance: source.balance,
         status: AccountStatus.ACTIVE,
         transferAccess: true,
+        transferSuspended: false,
       },
       data: { balance: sourceBalance },
     });
@@ -316,7 +346,11 @@ export async function POST(request: Request) {
   });
 
   if ("error" in result) {
-    return Response.json({ error: result.error }, { status: 400 });
+    const code = "code" in result ? result.code : undefined;
+    return Response.json(
+      { error: result.error, ...(code ? { code } : {}) },
+      { status: code === "TRANSFER_SUSPENDED" ? 423 : 400 },
+    );
   }
 
   return Response.json(result, {

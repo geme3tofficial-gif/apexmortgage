@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import AuthForm from "../../components/auth-form";
+import InfoTicker from "../../components/info-ticker";
 import PaymentCard from "../../components/payment-card";
 
 const accountCards = [
@@ -55,17 +56,7 @@ const currencies = [
 export default function HomePage() {
   return (
     <>
-      <div className="info-strip">
-        <div className="page-width info-strip-inner">
-          <span aria-hidden="true" className="info-icon">
-            i
-          </span>
-          <p>
-            Surecrest Bank brings secure, straightforward banking to every
-            step of your financial journey.
-          </p>
-        </div>
-      </div>
+      <InfoTicker />
       <section className="home-hero">
         <div className="page-width home-hero-inner">
           <div className="home-hero-message">

@@ -43,7 +43,7 @@ async function seedDemoRecords() {
     const suffix = String(index).padStart(12, "0");
     const userId = `00000000-0000-4000-8000-${suffix}`;
     const accountId = `10000000-0000-4000-8000-${suffix}`;
-    const accountNumber = `999900000000${String(index).padStart(4, "0")}`;
+    const accountNumber = String(9_000_000_000 + index);
     const status = statuses[(index - 1) % statuses.length];
     const verificationStatus =
       verificationStatuses[(index - 1) % verificationStatuses.length];
@@ -99,6 +99,7 @@ async function seedDemoRecords() {
     };
 
     const accountUpdateData = {
+      accountNumber,
       userId,
       accountType,
       currency,
@@ -123,7 +124,7 @@ async function seedDemoRecords() {
     };
 
     const account = await prisma.account.upsert({
-      where: { accountNumber },
+      where: { id: accountId },
       create: { id: accountId, accountNumber, ...accountData },
       update: accountUpdateData,
       select: { id: true, balance: true },

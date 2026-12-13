@@ -82,11 +82,13 @@ export async function PATCH(
 
   const status = body.status;
   const verificationStatus = body.verificationStatus;
+  const transferSuspended = body.transferSuspended;
   const reasonValue = body.reason;
 
   if (
     !isAccountStatus(status) ||
     !isVerificationStatus(verificationStatus) ||
+    (transferSuspended !== undefined && typeof transferSuspended !== "boolean") ||
     typeof reasonValue !== "string" ||
     reasonValue.trim().length < 8 ||
     reasonValue.trim().length > 500
@@ -102,7 +104,11 @@ export async function PATCH(
   const updatedAccount = await prisma.$transaction(async (transaction) => {
     const current = await transaction.account.findUnique({
       where: { id: accountId },
-      select: { status: true, verificationStatus: true },
+      select: {
+        status: true,
+        verificationStatus: true,
+        transferSuspended: true,
+      },
     });
 
     if (!current) {
@@ -111,8 +117,14 @@ export async function PATCH(
 
     const statusChanged = current.status !== status;
     const verificationChanged = current.verificationStatus !== verificationStatus;
+    const transferSuspensionValue =
+      typeof transferSuspended === "boolean"
+        ? transferSuspended
+        : current.transferSuspended;
+    const suspensionChanged =
+      current.transferSuspended !== transferSuspensionValue;
 
-    if (!statusChanged && !verificationChanged) {
+    if (!statusChanged && !verificationChanged && !suspensionChanged) {
       return true;
     }
 
@@ -144,11 +156,25 @@ export async function PATCH(
       });
     }
 
+    if (suspensionChanged) {
+      updateData.transferSuspended = transferSuspensionValue;
+      updateData.transferSuspensionReason = transferSuspensionValue ? reason : null;
+      auditEntries.push({
+        actorUserId,
+        accountId,
+        action: "TRANSFER_SUSPENSION_CHANGED",
+        previousValue: current.transferSuspended ? "SUSPENDED" : "ACTIVE",
+        newValue: transferSuspensionValue ? "SUSPENDED" : "ACTIVE",
+        reason,
+      });
+    }
+
     const updated = await transaction.account.updateMany({
       where: {
         id: accountId,
         status: current.status,
         verificationStatus: current.verificationStatus,
+        transferSuspended: current.transferSuspended,
       },
       data: updateData,
     });

@@ -225,7 +225,11 @@ export default function CustomerDashboardPage() {
                 Verification: {primaryAccount.verificationStatus.toLowerCase()}
               </p>
             </div>
-            <div aria-hidden="true" className={styles.overviewBankCard}>
+            <div
+              aria-label="Primary account card"
+              className={styles.overviewBankCard}
+              role="group"
+            >
               <div className={styles.overviewBankCardTop}>
                 <Image
                   alt=""
@@ -234,12 +238,34 @@ export default function CustomerDashboardPage() {
                   src="/images/surecrest-emblem.png"
                   width={54}
                 />
-                <span className={styles.overviewCardChip} />
+                <span
+                  aria-hidden="true"
+                  className={`${styles.overviewCardChip} ${styles.overviewCardChipDesktop}`}
+                />
+              </div>
+              <div className={styles.overviewCardAccountMeta}>
+                <span className={styles.overviewCardAccountType}>
+                  {primaryAccount.accountType.replaceAll("_", " ")}
+                </span>
+                <div className={styles.overviewCardStatusGroup}>
+                  <span className={styles.overviewCardStatus}>
+                    {primaryAccount.status.toLowerCase()}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`${styles.overviewCardChip} ${styles.overviewCardChipMobile}`}
+                  />
+                </div>
               </div>
               <span className={styles.overviewCardNumber}>
                 •••• &nbsp; •••• &nbsp; •••• &nbsp; {primaryAccount.accountNumberLastFour}
               </span>
-              <span className={styles.overviewCardType}>ACCOUNT</span>
+              <div className={styles.overviewCardBalance}>
+                <span>Available balance</span>
+                <strong>
+                  {formatMoney(Number(primaryAccount.balance), primaryAccount.currency)}
+                </strong>
+              </div>
             </div>
           </section>
 

@@ -1,4 +1,4 @@
-import { SecurityEventType } from "@/generated/prisma/client";
+import { AccountStatus, SecurityEventType } from "@/generated/prisma/client";
 import { isSameOriginRequest } from "@/lib/admin/auth";
 import { readJsonObject, readString } from "@/lib/dashboard/request";
 import { prisma } from "@/lib/prisma";
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     prisma.user.findUnique({ where: { id: userId }, select: { id: true } }),
     prisma.userSecurity.findUnique({
       where: { userId },
-      select: { lockedAt: true },
+      select: { lockedAt: true, lastCountryCode: true },
     }),
     supabase.auth.mfa.listFactors(),
   ]);
@@ -85,6 +85,11 @@ export async function POST(request: Request) {
   }
 
   const metadata = getRequestActivityMetadata(request);
+  const countryChanged = Boolean(
+    metadata.countryCode &&
+      security?.lastCountryCode &&
+      metadata.countryCode !== security.lastCountryCode,
+  );
   await prisma.$transaction(async (transaction) => {
     await transaction.userSecurity.upsert({
       where: { userId },
@@ -97,6 +102,30 @@ export async function POST(request: Request) {
         ...(metadata.countryCode ? { lastCountryCode: metadata.countryCode } : {}),
       },
     });
+    if (countryChanged && metadata.countryCode) {
+      await transaction.account.updateMany({
+        where: {
+          userId,
+          status: { not: AccountStatus.CLOSED },
+          transferSuspended: false,
+        },
+        data: {
+          transferSuspended: true,
+          transferSuspensionReason:
+            "New-country sign-in requires administrator review.",
+        },
+      });
+      await transaction.securityEvent.create({
+        data: {
+          userId,
+          eventType: SecurityEventType.COUNTRY_CHANGE_FROZEN,
+          ipAddress: metadata.ipAddress,
+          ipSource: metadata.ipSource,
+          countryCode: metadata.countryCode,
+          summary: `New-country sign-in detected (${security?.lastCountryCode} to ${metadata.countryCode}); outgoing transfers restricted.`,
+        },
+      });
+    }
     await transaction.securityEvent.create({
       data: {
         userId,

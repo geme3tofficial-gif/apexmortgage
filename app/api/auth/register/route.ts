@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 import {
   AccountStatus,
   AccountType,
@@ -6,6 +6,7 @@ import {
 } from "@/generated/prisma/client";
 import { isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
+import { hashSecurityAnswer } from "@/lib/security/security-questions";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const currencies = new Set(["USD", "EUR", "GBP", "CAD"]);
@@ -14,6 +15,10 @@ const accountTypes: Record<string, AccountType> = {
   savings: AccountType.SAVINGS,
   current: AccountType.CURRENT,
 };
+
+function createAccountNumber(): string {
+  return String(randomInt(1_000_000_000, 10_000_000_000));
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -173,6 +178,10 @@ export async function POST(request: Request) {
   const zipCode = stringField(body, "zipCode", 32);
   const accountTypeValue = stringField(body, "accountType", 16);
   const accountCurrency = stringField(body, "accountCurrency", 3);
+  const securityQuestion1 = stringField(body, "securityQuestion1", 160);
+  const securityAnswer1 = stringField(body, "securityAnswer1", 200);
+  const securityQuestion2 = stringField(body, "securityQuestion2", 160);
+  const securityAnswer2 = stringField(body, "securityAnswer2", 200);
 
   if (
     !emailValue ||
@@ -196,6 +205,13 @@ export async function POST(request: Request) {
     !accountTypes[accountTypeValue] ||
     !accountCurrency ||
     !currencies.has(accountCurrency) ||
+    !securityQuestion1 ||
+    !securityAnswer1 ||
+    securityAnswer1.length < 3 ||
+    !securityQuestion2 ||
+    !securityAnswer2 ||
+    securityAnswer2.length < 3 ||
+    securityQuestion1.toLowerCase() === securityQuestion2.toLowerCase() ||
     body.acceptTerms !== true
   ) {
     return Response.json(
@@ -213,6 +229,10 @@ export async function POST(request: Request) {
     );
   }
 
+  const [securityAnswerHash1, securityAnswerHash2] = await Promise.all([
+    hashSecurityAnswer(securityAnswer1),
+    hashSecurityAnswer(securityAnswer2),
+  ]);
   const email = emailValue.toLowerCase();
   let supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
@@ -313,7 +333,7 @@ export async function POST(request: Request) {
       await transaction.account.create({
         data: {
           userId: registeredUser.id,
-          accountNumber: randomBytes(10).toString("hex").toUpperCase(),
+          accountNumber: createAccountNumber(),
           accountType: accountTypes[accountTypeValue],
           currency: accountCurrency,
           balance: "0.00",
@@ -323,6 +343,16 @@ export async function POST(request: Request) {
           status: AccountStatus.ACTIVE,
           transferAccess: isDemo,
           isDemo,
+        },
+      });
+
+      await transaction.userSecurity.create({
+        data: {
+          userId: registeredUser.id,
+          securityQuestion1,
+          securityAnswerHash1,
+          securityQuestion2,
+          securityAnswerHash2,
         },
       });
 

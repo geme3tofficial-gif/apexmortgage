@@ -222,71 +222,17 @@ export async function POST(request: Request) {
     select: { lockedAt: true, lastCountryCode: true },
   });
 
-  if (
-    currentSecurity?.lockedAt ||
-    (metadata.countryCode &&
-      currentSecurity?.lastCountryCode &&
-      metadata.countryCode !== currentSecurity.lastCountryCode)
-  ) {
-    const countryChanged =
-      !currentSecurity?.lockedAt &&
-      Boolean(
-        metadata.countryCode &&
-          currentSecurity?.lastCountryCode &&
-          metadata.countryCode !== currentSecurity.lastCountryCode,
-      );
-
-    if (countryChanged && metadata.countryCode) {
-      await prisma.$transaction(async (transaction) => {
-        await transaction.userSecurity.upsert({
-          where: { userId: signedInUserId },
-          create: {
-            userId: signedInUserId,
-            lockedAt: new Date(),
-            lockReason: "COUNTRY_CHANGE",
-            lastCountryCode: metadata.countryCode,
-          },
-          update: {
-            lockedAt: new Date(),
-            lockReason: "COUNTRY_CHANGE",
-            lastCountryCode: metadata.countryCode,
-          },
-        });
-        await transaction.account.updateMany({
-          where: {
-            userId: signedInUserId,
-            status: { not: AccountStatus.CLOSED },
-          },
-          data: {
-            status: AccountStatus.RESTRICTED,
-            statusReason: "New-country sign-in requires administrator review.",
-            transferAccess: false,
-          },
-        });
-        await transaction.securityEvent.create({
-          data: {
-            userId: signedInUserId,
-            eventType: SecurityEventType.COUNTRY_CHANGE_FROZEN,
-            ipAddress: metadata.ipAddress,
-            ipSource: metadata.ipSource,
-            countryCode: metadata.countryCode,
-            summary: `New-country sign-in detected (${currentSecurity?.lastCountryCode} to ${metadata.countryCode}).`,
-          },
-        });
-      });
-    } else {
-      await prisma.securityEvent.create({
-        data: {
-          userId: signedInUserId,
-          eventType: SecurityEventType.LOGIN_LOCKED,
-          ipAddress: metadata.ipAddress,
-          ipSource: metadata.ipSource,
-          countryCode: metadata.countryCode,
-          summary: "Sign-in blocked while account lock is active.",
-        },
-      });
-    }
-
+  if (currentSecurity?.lockedAt) {
+    await prisma.securityEvent.create({
+      data: {
+        userId: signedInUserId,
+        eventType: SecurityEventType.LOGIN_LOCKED,
+        ipAddress: metadata.ipAddress,
+        ipSource: metadata.ipSource,
+        countryCode: metadata.countryCode,
+        summary: "Sign-in blocked while account lock is active.",
+      },
+    });
     const { error: signOutError } = await supabase.auth.signOut();
 
     if (signOutError) {
@@ -297,6 +243,12 @@ export async function POST(request: Request) {
 
     return Response.json({ error: lockedMessage }, { status: 423 });
   }
+
+  const countryChanged = Boolean(
+    metadata.countryCode &&
+      currentSecurity?.lastCountryCode &&
+      metadata.countryCode !== currentSecurity.lastCountryCode,
+  );
 
   const { data: assurance, error: assuranceError } =
     await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
@@ -328,6 +280,30 @@ export async function POST(request: Request) {
           : {}),
       },
     });
+    if (countryChanged && metadata.countryCode) {
+      await transaction.account.updateMany({
+        where: {
+          userId: signedInUserId,
+          status: { not: AccountStatus.CLOSED },
+          transferSuspended: false,
+        },
+        data: {
+          transferSuspended: true,
+          transferSuspensionReason:
+            "New-country sign-in requires administrator review.",
+        },
+      });
+      await transaction.securityEvent.create({
+        data: {
+          userId: signedInUserId,
+          eventType: SecurityEventType.COUNTRY_CHANGE_FROZEN,
+          ipAddress: metadata.ipAddress,
+          ipSource: metadata.ipSource,
+          countryCode: metadata.countryCode,
+          summary: `New-country sign-in detected (${currentSecurity?.lastCountryCode} to ${metadata.countryCode}); outgoing transfers restricted.`,
+        },
+      });
+    }
     await transaction.securityEvent.create({
       data: {
         userId: signedInUserId,

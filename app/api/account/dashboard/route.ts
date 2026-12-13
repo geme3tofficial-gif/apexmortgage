@@ -39,6 +39,7 @@ export async function GET() {
             status: true,
             verificationStatus: true,
             transferAccess: true,
+            transferSuspended: true,
             isDemo: true,
           },
         },
@@ -120,6 +121,7 @@ export async function GET() {
           status,
           verificationStatus,
           transferAccess,
+          transferSuspended,
           isDemo,
         }) => ({
           id,
@@ -137,6 +139,7 @@ export async function GET() {
           status,
           verificationStatus,
           transferAccess,
+          transferSuspended,
           isDemo,
         }),
       ),

@@ -20,11 +20,15 @@ type RegistrationField =
   | "address"
   | "zipCode"
   | "accountType"
-  | "accountCurrency";
+  | "accountCurrency"
+  | "securityQuestion1"
+  | "securityAnswer1"
+  | "securityQuestion2"
+  | "securityAnswer2";
 
 type RegistrationDetails = Record<RegistrationField, string>;
 
-const TOTAL_STEPS = 4;
+const TOTAL_STEPS = 5;
 
 const stepCopy: Record<number, { title: string; description: string }> = {
   1: {
@@ -40,6 +44,10 @@ const stepCopy: Record<number, { title: string; description: string }> = {
     description: "Choose your account preferences.",
   },
   4: {
+    title: "Set up your security questions",
+    description: "Choose two questions and answers for future account reviews.",
+  },
+  5: {
     title: "Create a password",
     description: "Choose a unique password for your Surecrest Bank account.",
   },
@@ -60,6 +68,10 @@ const emptyRegistrationDetails: RegistrationDetails = {
   zipCode: "",
   accountType: "",
   accountCurrency: "",
+  securityQuestion1: "",
+  securityAnswer1: "",
+  securityQuestion2: "",
+  securityAnswer2: "",
 };
 
 // Extend these lists as needed.
@@ -605,8 +617,79 @@ export default function AuthForm({
             {registerStep === 4 && (
               <>
                 <p className="register-security-note">
-                  Use a strong, unique password. Surecrest Bank never stores security
-                  question answers or PINs.
+                  Choose questions only you can answer. Your answers are stored
+                  as secure hashes and are never shown to administrators.
+                </p>
+                <div className="register-fields-grid">
+                  <div className="field">
+                    <label htmlFor="security-question-1">Security question 1</label>
+                    <input
+                      autoComplete="off"
+                      id="security-question-1"
+                      maxLength={160}
+                      name="securityQuestion1"
+                      onChange={(e) =>
+                        updateRegistrationField("securityQuestion1", e.target.value)
+                      }
+                      required
+                      value={details.securityQuestion1}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="security-answer-1">Answer 1</label>
+                    <input
+                      autoComplete="off"
+                      id="security-answer-1"
+                      maxLength={200}
+                      minLength={3}
+                      name="securityAnswer1"
+                      onChange={(e) =>
+                        updateRegistrationField("securityAnswer1", e.target.value)
+                      }
+                      required
+                      type="password"
+                      value={details.securityAnswer1}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="security-question-2">Security question 2</label>
+                    <input
+                      autoComplete="off"
+                      id="security-question-2"
+                      maxLength={160}
+                      name="securityQuestion2"
+                      onChange={(e) =>
+                        updateRegistrationField("securityQuestion2", e.target.value)
+                      }
+                      required
+                      value={details.securityQuestion2}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="security-answer-2">Answer 2</label>
+                    <input
+                      autoComplete="off"
+                      id="security-answer-2"
+                      maxLength={200}
+                      minLength={3}
+                      name="securityAnswer2"
+                      onChange={(e) =>
+                        updateRegistrationField("securityAnswer2", e.target.value)
+                      }
+                      required
+                      type="password"
+                      value={details.securityAnswer2}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
+            {registerStep === 5 && (
+              <>
+                <p className="register-security-note">
+                  Use a strong, unique password. Never use your password or PIN
+                  as a security-question answer.
                 </p>
                 <div className="register-fields-grid">
                   <div className="field">
@@ -653,7 +736,7 @@ export default function AuthForm({
               </>
             )}
 
-            {registerStep === 4 && (
+            {registerStep === 5 && (
               <label className="remember-row">
                 <input
                   checked={isPasswordVisible}

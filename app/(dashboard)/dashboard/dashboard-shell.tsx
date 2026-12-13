@@ -16,6 +16,7 @@ type Account = {
   currency: string;
   status: string;
   transferAccess: boolean;
+  transferSuspended: boolean;
   isDemo: boolean;
 };
 
@@ -80,6 +81,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [transferSuspensionNotice, setTransferSuspensionNotice] = useState(false);
   const [modalError, setModalError] = useState("");
   const menuOpen = profileMenuPath === pathname;
   const mobileNavOpen = mobileNavPath === pathname;
@@ -93,6 +95,34 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     if (!response.ok) throw new Error("Could not load your account details.");
     setSummary((await response.json()) as DashboardSummary);
   }, [router]);
+
+  const openModal = useCallback(
+    (kind: "funding" | "transfer" | "support") => {
+      setModalError("");
+      const hasSuspendedAccount = Boolean(
+        kind === "transfer" &&
+          summary?.accounts.some((account) => account.transferSuspended),
+      );
+      setTransferSuspensionNotice(hasSuspendedAccount);
+      if (
+        kind === "transfer" &&
+        summary &&
+        !summary.accounts.some(
+          (account) =>
+            account.isDemo &&
+            account.transferAccess &&
+            account.status === "ACTIVE" &&
+            !account.transferSuspended,
+        ) &&
+        hasSuspendedAccount
+      ) {
+        return;
+      }
+      setRecipientsLoading(kind === "transfer");
+      setModal(kind);
+    },
+    [summary],
+  );
 
   useEffect(() => {
     let active = true;
@@ -118,7 +148,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
 
     window.addEventListener("dashboard:open-modal", handleOpenModal);
     return () => window.removeEventListener("dashboard:open-modal", handleOpenModal);
-  }, []);
+  }, [openModal]);
 
   useEffect(() => {
     if (modal !== "transfer") return;
@@ -147,12 +177,6 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       active = false;
     };
   }, [modal, router]);
-
-  function openModal(kind: "funding" | "transfer" | "support") {
-    setModalError("");
-    setRecipientsLoading(kind === "transfer");
-    setModal(kind);
-  }
 
   async function submitDemoAction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -187,8 +211,13 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           body: JSON.stringify(body),
         },
       );
-      const result = (await response.json()) as { error?: string };
+      const result = (await response.json()) as { error?: string; code?: string };
       if (!response.ok) {
+        if (result.code === "TRANSFER_SUSPENDED") {
+          setModal(null);
+          setTransferSuspensionNotice(true);
+          return;
+        }
         throw new Error(result.error ?? "The demo action could not be completed.");
       }
 
@@ -226,7 +255,15 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       (account) =>
         account.isDemo &&
         account.transferAccess &&
-        account.status === "ACTIVE",
+        account.status === "ACTIVE" &&
+        !account.transferSuspended,
+    ) ?? [];
+  const transferAccounts =
+    summary?.accounts.filter(
+      (account) =>
+        account.isDemo &&
+        account.status === "ACTIVE" &&
+        (account.transferAccess || account.transferSuspended),
     ) ?? [];
   const initials = summary
     ? `${summary.user.firstName.slice(0, 1)}${summary.user.lastName.slice(0, 1)}`.toUpperCase()
@@ -310,17 +347,17 @@ export default function DashboardShell({ children }: { children: React.ReactNode
 
       <div className={styles.dashboardWorkspace}>
         <header className={styles.topbar}>
-          <button
-            aria-expanded={mobileNavOpen}
-            aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"}
-            className={styles.mobileMenuButton}
-            onClick={() => setMobileNavPath(mobileNavOpen ? null : pathname)}
-            type="button"
-          >
-            <span />
-            <span />
-            <span />
-          </button>
+          <div className={styles.topbarLeading}>
+            <Link aria-label="Surecrest Bank home" className={styles.topbarBrand} href="/">
+              <Image
+                alt=""
+                className={styles.topbarBrandEmblem}
+                height={28}
+                src="/images/surecrest-emblem.png"
+                width={46}
+              />
+            </Link>
+          </div>
           <div className={styles.topbarTitle}>
             <span>Personal banking</span>
             <strong>
@@ -368,11 +405,37 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                 </div>
               )}
             </div>
+            <button
+              aria-expanded={mobileNavOpen}
+              aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"}
+              className={styles.mobileMenuButton}
+              onClick={() => setMobileNavPath(mobileNavOpen ? null : pathname)}
+              type="button"
+            >
+              <span />
+              <span />
+              <span />
+            </button>
           </div>
         </header>
 
         <div className={styles.dashboardContent}>
           {error && <p className={styles.alert} role="alert">{error}</p>}
+          {transferSuspensionNotice && (
+            <p className={styles.transferSuspensionBanner} role="alert">
+              Your account has been temporarily suspended due to our money transfer policy.
+              {" "}Please{" "}
+              <Link href="/dashboard/suspension-appeal">contact an administrator</Link>.
+              <button
+                aria-label="Dismiss suspension notice"
+                className={styles.dismissMessage}
+                onClick={() => setTransferSuspensionNotice(false)}
+                type="button"
+              >
+                ×
+              </button>
+            </p>
+          )}
           {message && (
             <p className={styles.success} role="status">
               {message}
@@ -417,9 +480,14 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                     <span>Deposit to</span>
                     <select name="accountId" required>
                       <option value="">Select an account</option>
-                      {activeAccounts.map((account) => (
-                        <option key={account.id} value={account.id}>
+                      {transferAccounts.map((account) => (
+                        <option
+                          disabled={account.transferSuspended}
+                          key={account.id}
+                          value={account.id}
+                        >
                           {account.accountType.toLowerCase()} · {account.currency}
+                          {account.transferSuspended ? " · temporarily suspended" : ""}
                         </option>
                       ))}
                     </select>

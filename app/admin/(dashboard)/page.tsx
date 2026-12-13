@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AdminDashboardResponse } from "@/lib/admin/types";
+import DeleteUserDialog from "./delete-user-dialog";
 import ManagementModal from "./management-modal";
 import styles from "../admin.module.css";
 
@@ -15,6 +16,10 @@ export default function AdminPage() {
   const [selectedAccount, setSelectedAccount] = useState<{
     userId: string;
     accountId: string;
+  } | null>(null);
+  const [deletingUser, setDeletingUser] = useState<{
+    id: string;
+    name: string;
   } | null>(null);
 
   const loadDashboard = useCallback(async () => {
@@ -129,16 +134,30 @@ export default function AdminPage() {
                     <td><StatusBadge value={account.verificationStatus} /></td>
                     <td>{formatDate(account.updatedAt)}</td>
                     <td>
-                      <button
-                        className={styles.textButton}
-                        onClick={() => setSelectedAccount({
-                          userId: account.userId,
-                          accountId: account.id,
-                        })}
-                        type="button"
-                      >
-                        Manage
-                      </button>
+                      <div className={styles.rowActions}>
+                        <button
+                          className={styles.textButton}
+                          onClick={() => setSelectedAccount({
+                            userId: account.userId,
+                            accountId: account.id,
+                          })}
+                          type="button"
+                        >
+                          Manage
+                        </button>
+                        <button
+                          className={styles.textButton}
+                          onClick={() =>
+                            setDeletingUser({
+                              id: account.userId,
+                              name: `${account.user.firstName} ${account.user.lastName}`,
+                            })
+                          }
+                          type="button"
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -179,6 +198,22 @@ export default function AdminPage() {
           onClose={() => setSelectedAccount(null)}
           onUpdated={loadDashboard}
           userId={selectedAccount.userId}
+        />
+      )}
+      {deletingUser && (
+        <DeleteUserDialog
+          onClose={() => setDeletingUser(null)}
+          onDeleted={async () => {
+            try {
+              await loadDashboard();
+            } catch {
+              setError(
+                "The user data was deleted, but the dashboard could not be refreshed. Reload the page.",
+              );
+            }
+          }}
+          userId={deletingUser.id}
+          userName={deletingUser.name}
         />
       )}
     </div>
