@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import DashboardIcon from "./dashboard-icon";
 import { DashboardOverviewSkeleton } from "./dashboard-skeleton";
@@ -163,7 +164,7 @@ export default function CustomerDashboardPage() {
           <p className={styles.eyebrow}>My account</p>
           <h1>{getGreeting(currentTime)}, {data.user.firstName}</h1>
           <p>
-            Apex Mortgage Rewards{" "}
+            Surecrest Bank Rewards{" "}
             <strong>{rewardPoints.toLocaleString("en-US", { maximumFractionDigits: 2 })} points</strong>
           </p>
         </div>
@@ -226,7 +227,13 @@ export default function CustomerDashboardPage() {
             </div>
             <div aria-hidden="true" className={styles.overviewBankCard}>
               <div className={styles.overviewBankCardTop}>
-                <span>Apex Mortgage</span>
+                <Image
+                  alt=""
+                  className={styles.overviewCardEmblem}
+                  height={30}
+                  src="/images/surecrest-emblem.png"
+                  width={54}
+                />
                 <span className={styles.overviewCardChip} />
               </div>
               <span className={styles.overviewCardNumber}>
@@ -238,9 +245,9 @@ export default function CustomerDashboardPage() {
 
           <section aria-label="Account balances" className={styles.overviewMetrics}>
             <article className={styles.overviewMetric}>
-              <span>Home loan</span>
-              <strong>{formatMoney(Number(primaryAccount.homeLoanBalance), primaryAccount.currency)}</strong>
-              <small>Outstanding principal balance</small>
+              <span>Account balance</span>
+              <strong>{formatMoney(Number(primaryAccount.balance), primaryAccount.currency)}</strong>
+              <small>Current account balance</small>
             </article>
             <article className={styles.overviewMetric}>
               <span>Cash card balance</span>

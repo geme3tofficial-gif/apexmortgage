@@ -332,7 +332,7 @@ export async function POST(request: Request) {
     loginId = profile.loginId;
   } catch (error) {
     const code = getErrorCode(error);
-    console.error("Apex profile setup failed after Supabase sign-up.", {
+    console.error("Surecrest profile setup failed after Supabase sign-up.", {
       code,
     });
 
@@ -340,7 +340,7 @@ export async function POST(request: Request) {
       return Response.json(
         {
           error:
-            "Supabase accepted the sign-up, but an Apex profile already exists for this account. Try signing in or contact support instead of registering again.",
+            "Supabase accepted the sign-up, but a Surecrest Bank profile already exists for this account. Try signing in or contact support instead of registering again.",
         },
         { status: 409 },
       );
@@ -349,7 +349,7 @@ export async function POST(request: Request) {
     return Response.json(
       {
         error:
-          "Supabase accepted the sign-up, but Apex could not finish setting up your profile. Contact support before trying again.",
+          "Supabase accepted the sign-up, but Surecrest Bank could not finish setting up your profile. Contact support before trying again.",
       },
       { status: 500 },
     );

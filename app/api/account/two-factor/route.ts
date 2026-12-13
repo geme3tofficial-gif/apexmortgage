@@ -70,8 +70,8 @@ export async function POST(request: Request) {
 
     const { data, error } = await supabase.auth.mfa.enroll({
       factorType: "totp",
-      friendlyName: "Apex Mortgage authenticator",
-      issuer: "Apex Mortgage",
+      friendlyName: "Surecrest Bank authenticator",
+      issuer: "Surecrest Bank",
     });
 
     if (error) {

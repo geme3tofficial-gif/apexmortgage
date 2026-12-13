@@ -7,9 +7,9 @@ export const metadata: Metadata = { title: "Create an account" };
 export default function RegisterPage() {
   return (
     <AuthShell
-      description="Conveniently manage your mortgage plans and account details online."
-      eyebrow="Apex Online Financing"
-      title="Register to finance your way"
+      description="Create an account to manage your everyday and international banking online."
+      eyebrow="Surecrest Online Banking"
+      title="Register for online banking"
       wide
     >
       <AuthForm mode="register" />

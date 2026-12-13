@@ -1,3 +1,5 @@
+import Image from "next/image";
+
 export default function PaymentCard({
   className = "",
 }: {
@@ -5,12 +7,18 @@ export default function PaymentCard({
 }) {
   return (
     <div
-      aria-label="Apex debit card"
+      aria-label="Surecrest Bank debit card"
       className={`payment-card ${className}`}
       role="img"
     >
       <span className="payment-card-brand">
-        APEX<span aria-hidden="true">›</span>
+        <Image
+          alt=""
+          className="payment-card-emblem"
+          height={48}
+          src="/images/surecrest-emblem.png"
+          width={86}
+        />
       </span>
       <span className="payment-card-debit">DEBIT</span>
       <span aria-hidden="true" className="payment-card-chip" />
@@ -20,7 +28,7 @@ export default function PaymentCard({
       <span className="payment-card-number">
         •••• &nbsp; •••• &nbsp; •••• &nbsp; ••••
       </span>
-      <span className="payment-card-footer">APEX MORTGAGE</span>
+      <span className="payment-card-footer">SURECREST BANK</span>
     </div>
   );
 }

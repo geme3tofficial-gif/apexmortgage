@@ -69,19 +69,19 @@ type ProductPageContent = {
 
 const productPages: Record<ProductPageId, ProductPageContent> = {
   about: {
-    eyebrow: "About Apex",
-    title: "Mortgage guidance built around people",
+    eyebrow: "About Surecrest Bank",
+    title: "Banking built around people",
     description:
-      "We help make home financing easier to understand, with thoughtful support for every step and every new beginning.",
+      "We bring secure everyday and international banking together with thoughtful support for every financial goal.",
     image: "/images/products/about-story.png",
-    imageAlt: "Apex team members working together",
+    imageAlt: "Surecrest Bank team members working together",
     sections: [
       {
         kind: "split",
         eyebrow: "Our story",
-        title: "A more human way to plan for home",
+        title: "A more personal way to bank",
         description:
-          "A home is more than a transaction. Our team brings care, clear information, and practical advice to the decisions that matter to you.",
+          "Our team brings care, clear information, and practical advice to the everyday and international banking decisions that matter to you.",
         image: "/images/products/about-story.png",
         alt: "Colleagues sharing ideas around a table",
         bullets: [
@@ -90,7 +90,7 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
           "Support shaped around your priorities",
         ],
         href: "/contactus",
-        linkLabel: "Meet the Apex team",
+        linkLabel: "Meet the Surecrest Bank team",
       },
       {
         kind: "cards",
@@ -101,7 +101,7 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
           {
             title: "People first",
             description:
-              "We take time to understand what home and financial confidence mean to you.",
+              "We take time to understand your priorities and what financial confidence means to you.",
             icon: "01",
           },
           {
@@ -113,7 +113,7 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
           {
             title: "Here for the long run",
             description:
-              "We stay connected as your home, goals, and questions change.",
+              "We stay connected as your banking needs, goals, and questions change.",
             icon: "03",
           },
         ],
@@ -129,16 +129,16 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
     ],
   },
   accounts: {
-    eyebrow: "Everyday banking",
-    title: "A clearer way to manage your money",
+    eyebrow: "Everyday and international banking",
+    title: "A trusted account for every day and across borders",
     description:
-      "Explore practical account options and helpful digital tools for the plans you have today and the goals ahead.",
+      "Manage everyday finances, explore international services, and get support wherever life takes you.",
     image: "/images/products/accounts-hero.png",
     imageAlt: "A family spending time together at home",
     sections: [
       {
         kind: "cards",
-        eyebrow: "A simpler day-to-day",
+        eyebrow: "Bank with confidence",
         title: "Do more with your account",
         description:
           "Stay on top of everyday banking with useful tools and support when you need it.",
@@ -192,11 +192,11 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
       {
         kind: "cards",
         eyebrow: "Explore account options",
-        title: "Find a fit for everyday life",
-        columns: 2,
+        title: "Accounts for everyday and international banking",
+        columns: 3,
         items: [
           {
-            title: "Apex Everyday Account",
+            title: "Surecrest Everyday Account",
             description:
               "A practical account for regular deposits, purchases, and bill payments.",
             icon: "A",
@@ -204,12 +204,20 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
             linkLabel: "Ask about this account",
           },
           {
-            title: "Apex Savings Account",
+            title: "Surecrest Savings Account",
             description:
               "Keep your savings plan organized as you work toward a future goal.",
             icon: "S",
             href: "/savings",
             linkLabel: "Explore savings",
+          },
+          {
+            title: "International banking support",
+            description:
+              "Ask about international transfers, currency conversion, and banking while travelling.",
+            icon: "↗",
+            href: "/smart-advice",
+            linkLabel: "Explore international banking",
           },
         ],
       },
@@ -273,14 +281,14 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
       },
       {
         kind: "cards",
-        eyebrow: "Apex card options",
+        eyebrow: "Surecrest card options",
         title: "Explore cards for different priorities",
         description:
           "Compare the features, fees, and eligibility details before you apply.",
         columns: 3,
         items: [
           {
-            title: "Apex Everyday",
+            title: "Surecrest Everyday",
             description:
               "A straightforward option for regular purchases and monthly expenses.",
             icon: "AE",
@@ -288,7 +296,7 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
             linkLabel: "Learn about this card",
           },
           {
-            title: "Apex Travel",
+            title: "Surecrest Travel",
             description:
               "Features designed for people who like to plan a trip or two.",
             icon: "AT",
@@ -296,7 +304,7 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
             linkLabel: "Learn about this card",
           },
           {
-            title: "Apex Cash Back",
+            title: "Surecrest Cash Back",
             description:
               "Explore a card built around everyday spending and rewards.",
             icon: "AC",
@@ -377,8 +385,8 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
             description:
               "Explore ways to help safeguard your home and the plans built around it.",
             icon: "H",
-            href: "/mortgages",
-            linkLabel: "Explore home planning",
+            href: "/insurance",
+            linkLabel: "Explore protection",
           },
           {
             title: "Personal guidance",
@@ -386,7 +394,7 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
               "Talk through your questions with someone who can help explain the choices.",
             icon: "A",
             href: "/contactus",
-            linkLabel: "Connect with Apex",
+            linkLabel: "Connect with Surecrest Bank",
           },
         ],
       },
@@ -519,7 +527,7 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
             description:
               "Consider financing that can help move a home project forward.",
             icon: "H",
-            href: "/mortgages",
+            href: "/lending",
             linkLabel: "Explore options",
           },
           {
@@ -727,7 +735,7 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
         columns: 2,
         items: [
           {
-            title: "Apex Savings Account",
+            title: "Surecrest Savings Account",
             description:
               "A straightforward place to organize money for a future goal.",
             icon: "S",
@@ -735,7 +743,7 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
             linkLabel: "Ask about this account",
           },
           {
-            title: "Apex Goal Saver",
+            title: "Surecrest Goal Saver",
             description:
               "Keep a dedicated savings goal in view as you build your plan.",
             icon: "G",
@@ -771,44 +779,44 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
     ],
   },
   "smart-advice": {
-    eyebrow: "Apex insights",
-    title: "Good questions deserve clear answers",
+    eyebrow: "International banking",
+    title: "Bank with confidence across borders",
     description:
-      "Explore practical guidance for homeownership, borrowing, and the financial decisions that come with them.",
+      "Find clear guidance about cross-border payments, currency, and managing your money while travelling or living abroad.",
     image: "/images/products/smart-advice-hero.png",
-    imageAlt: "A family discussing plans for their home",
+    imageAlt: "A family discussing their financial plans",
     sections: [
       {
         kind: "cards",
-        eyebrow: "Explore the essentials",
-        title: "Discover ways to plan with confidence",
+        eyebrow: "Explore international banking",
+        title: "Manage money across borders",
         description:
-          "Start with a topic, then follow the questions that matter most to you.",
+          "Understand the services, costs, and security considerations that come with international banking.",
         columns: 3,
         items: [
           {
-            title: "Prepare to buy a home",
+            title: "Send money internationally",
             description:
-              "Learn about budgets, pre-approval, and the steps that can help you get ready.",
-            icon: "⌂",
-            href: "/mortgages",
-            linkLabel: "Explore home buying",
+              "Understand transfer methods, fees, and timing for payments abroad.",
+            icon: "↗",
+            href: "/accounts",
+            linkLabel: "Explore accounts",
           },
           {
-            title: "Understand borrowing",
+            title: "Understand currency exchange",
             description:
-              "Compare payment choices and the total cost of borrowing over time.",
-            icon: "$",
-            href: "/lending",
-            linkLabel: "Explore lending",
+              "Learn how exchange rates and conversion fees can affect your plans.",
+            icon: "¤",
+            href: "/contactus",
+            linkLabel: "Talk to our team",
           },
           {
-            title: "Build financial habits",
+            title: "Bank securely while travelling",
             description:
-              "Find practical ways to plan, save, and stay aware of your progress.",
+              "Find practical ways to protect your accounts and keep track of your money abroad.",
             icon: "✓",
-            href: "/savings",
-            linkLabel: "Explore savings",
+            href: "/accounts",
+            linkLabel: "Explore accounts",
           },
         ],
       },
@@ -821,7 +829,7 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
         image: "/images/home/fraud-protection-img.png",
         alt: "Illustration about protecting personal financial information",
         href: "/contactus",
-        linkLabel: "Get help from Apex",
+        linkLabel: "Get help from Surecrest Bank",
         reverse: true,
       },
       {
@@ -864,7 +872,7 @@ const productPages: Record<ProductPageId, ProductPageContent> = {
           "Find support when you need it",
         ],
         href: "/login",
-        linkLabel: "Sign on to Apex",
+        linkLabel: "Sign on to Surecrest Bank",
       },
       {
         kind: "cards",
@@ -1077,7 +1085,7 @@ export default function ProductPage({ page }: { page: ProductPageId }) {
             <p>{content.description}</p>
             <div className="hero-actions">
               <Link className="button button-light" href="/register">
-                Get started <span aria-hidden="true">→</span>
+                Get started
               </Link>
               <Link className="template-hero-secondary" href="/contactus">
                 Talk to our team
@@ -1114,7 +1122,7 @@ export default function ProductPage({ page }: { page: ProductPageId }) {
                 <p>{section.description}</p>
               </div>
               <Link className="button button-light" href={section.href}>
-                {section.linkLabel} <span aria-hidden="true">→</span>
+                {section.linkLabel}
               </Link>
             </div>
           </section>

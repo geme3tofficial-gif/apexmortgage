@@ -51,9 +51,9 @@ export default function AuthShell({
       <footer className="auth-footer">
         <p className="auth-trust-note">
           <UiIcon name="shield-home" size={18} />
-          Secure online financing, supported by Apex Mortgage.
+          Secure online financing, supported by Surecrest Bank.
         </p>
-        <span>Apex Mortgage Online Services · All rights reserved</span>
+        <span>Surecrest Bank Online Services · All rights reserved</span>
       </footer>
     </div>
   );

@@ -80,7 +80,6 @@ export default function MobileMenu({ items }: { items: MenuItem[] }) {
             <span />
             <span />
           </span>
-          <span>{isOpen ? "Close" : "Menu"}</span>
         </button>
         <nav
           aria-label="Mobile navigation"

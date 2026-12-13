@@ -8,7 +8,7 @@ export default function ResetPasswordPage() {
   return (
     <AuthShell
       description="Enter the email address associated with your account and we'll send you a secure password reset link."
-      eyebrow="Apex Online Financing"
+      eyebrow="Surecrest Online Banking"
       title="Reset your password"
     >
       <PasswordResetForm />

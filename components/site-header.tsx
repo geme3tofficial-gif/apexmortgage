@@ -6,12 +6,10 @@ import UiIcon from "./ui-icon";
 const navigation = [
   { href: "/accounts", label: "Accounts" },
   { href: "/credit-cards", label: "Credit Cards" },
-  { href: "/mortgages", label: "Mortgages" },
-  { href: "/lending", label: "Lending" },
+  { href: "/lending", label: "Loans" },
+  { href: "/smart-advice", label: "International Banking" },
   { href: "/investment", label: "Investments" },
   { href: "/insurance", label: "Insurance" },
-  { href: "/ways-to-finance", label: "Ways to Finance" },
-  { href: "/smart-advice", label: "Smart Advice" },
   { href: "/savings", label: "Savings" },
 ];
 
@@ -47,11 +45,11 @@ export default function SiteHeader() {
         <div className="header-actions">
           <Link className="button button-outline" href="/login">
             <UiIcon name="lock" size={14} />
-            Log in <span aria-hidden="true">↗</span>
+            Log in
           </Link>
           <Link className="button button-primary" href="/contactus">
             <UiIcon name="support" size={16} />
-            Get Support <span aria-hidden="true">↗</span>
+            Get Support
           </Link>
         </div>
       </div>

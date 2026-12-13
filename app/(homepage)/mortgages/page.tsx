@@ -1,8 +1,5 @@
-import type { Metadata } from "next";
-import ProductPage from "../../../components/product-page";
-
-export const metadata: Metadata = { title: "Mortgages" };
+import { redirect } from "next/navigation";
 
 export default function MortgagesPage() {
-  return <ProductPage page="mortgages" />;
+  redirect("/accounts");
 }

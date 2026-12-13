@@ -1,5 +1,5 @@
+import Image from "next/image";
 import Link from "next/link";
-import UiIcon from "./ui-icon";
 
 export default function Brand({
   light = false,
@@ -8,18 +8,20 @@ export default function Brand({
 }) {
   return (
     <Link
-      aria-label="Apex Mortgage home"
+      aria-label="Surecrest Bank home"
       className={`brand${light ? " brand-light" : ""}`}
       href="/"
     >
+      <Image
+        alt=""
+        className="brand-emblem"
+        height={34}
+        src="/images/surecrest-emblem.png"
+        width={60}
+      />
       <span className="brand-word">
-        <span className="brand-name">
-          APEX<span aria-hidden="true" className="brand-chevron">›</span>
-        </span>
-        <span className="brand-caption">
-          <UiIcon name="star-half" size={11} />
-          Mortgage Finance
-        </span>
+        <span className="brand-name">SURECREST</span>
+        <span className="brand-caption">BANK</span>
       </span>
     </Link>
   );

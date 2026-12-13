@@ -41,7 +41,7 @@ const stepCopy: Record<number, { title: string; description: string }> = {
   },
   4: {
     title: "Create a password",
-    description: "Choose a unique password for your Apex account.",
+    description: "Choose a unique password for your Surecrest Bank account.",
   },
 };
 
@@ -605,7 +605,7 @@ export default function AuthForm({
             {registerStep === 4 && (
               <>
                 <p className="register-security-note">
-                  Use a strong, unique password. Apex never stores security
+                  Use a strong, unique password. Surecrest Bank never stores security
                   question answers or PINs.
                 </p>
                 <div className="register-fields-grid">
@@ -648,7 +648,7 @@ export default function AuthForm({
                     required
                     type="checkbox"
                   />
-                  I agree to Apex Mortgage&apos;s terms and privacy notice.
+                  I agree to Surecrest Bank&apos;s terms and privacy notice.
                 </label>
               </>
             )}
@@ -806,7 +806,7 @@ export default function AuthForm({
       )}
       {mode === "login" ? (
         <div className="auth-switch">
-          <span>New to Apex?</span>
+          <span>New to Surecrest Bank?</span>
           <Link href="/register">Create an account</Link>
         </div>
       ) : (

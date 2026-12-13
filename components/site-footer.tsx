@@ -5,25 +5,26 @@ const footerGroups = [
   {
     title: "Explore",
     links: [
-      ["Mortgages", "/mortgages"],
       ["Accounts", "/accounts"],
-      ["Lending", "/lending"],
-      ["Investments", "/investment"],
+      ["Cards", "/credit-cards"],
+      ["Loans", "/lending"],
+      ["International banking", "/smart-advice"],
     ],
   },
   {
     title: "Plan ahead",
     links: [
       ["Ways to finance", "/ways-to-finance"],
-      ["Smart advice", "/smart-advice"],
       ["Savings", "/savings"],
+      ["Investments", "/investment"],
       ["Insurance", "/insurance"],
+      ["Smart advice", "/smart-advice"],
     ],
   },
   {
     title: "We're here",
     links: [
-      ["About Apex", "/about"],
+      ["About Surecrest Bank", "/about"],
       ["Contact us", "/contactus"],
       ["Sign in", "/login"],
       ["Create an account", "/register"],
@@ -38,8 +39,8 @@ export default function SiteFooter() {
         <div className="footer-brand">
           <Brand light />
           <p>
-            Thoughtful mortgage guidance, built around the place you want to
-            call home.
+            Secure, straightforward banking built around the people and plans
+            that matter.
           </p>
         </div>
         {footerGroups.map((group) => (
@@ -56,8 +57,8 @@ export default function SiteFooter() {
         ))}
       </div>
       <div className="page-width footer-bottom">
-        <span>© Apex Mortgage. All rights reserved.</span>
-        <span>Clear guidance. Confident decisions.</span>
+        <span>© Surecrest Bank. All rights reserved.</span>
+        <span>Your Trust. Our Commitment.</span>
       </div>
     </footer>
   );

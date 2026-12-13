@@ -29,7 +29,7 @@ export default function ContentPage({
     <>
       <section className="content-hero">
         <div className="page-width">
-          <span className="eyebrow">Apex Mortgage</span>
+          <span className="eyebrow">Surecrest Bank</span>
           <h1>{title}</h1>
           <p>{description}</p>
           <div className="hero-actions" style={{ justifyContent: "center" }}>

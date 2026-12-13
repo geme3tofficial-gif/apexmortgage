@@ -5,42 +5,42 @@ import PaymentCard from "../../components/payment-card";
 
 const accountCards = [
   {
-    eyebrow: "Plan for home",
-    title: "A mortgage made for your next move",
+    eyebrow: "Everyday banking",
+    title: "Everyday banking that fits your life",
     description:
-      "Explore home financing options and get clear on the steps ahead.",
+      "Manage daily banking with secure tools and people ready to help.",
     image: "/images/home/personal-financing-img.png",
     alt: "A parent and child preparing food together at home",
-    href: "/mortgages",
+    href: "/accounts",
   },
   {
-    eyebrow: "Everyday money",
-    title: "Simple ways to stay on track",
+    eyebrow: "Plan ahead",
+    title: "Save with confidence",
     description:
-      "Find helpful resources for managing payments and building your plans.",
+      "Explore savings options to help you plan for what matters.",
     image: "/images/home/ways-to-pay-img.png",
     alt: "A customer using a phone to manage everyday finances",
-    href: "/accounts",
+    href: "/savings",
   },
 ];
 
 const benefits = [
-  "Mortgage choices for different goals",
+  "Banking choices for different goals",
   "Guidance in plain language",
   "A simple way to get started online",
-  "Help for buying, renewing, and refinancing",
+  "Secure ways to manage your accounts",
   "Advice from people who listen",
   "Support when you need a next step",
 ];
 
 const topics = [
-  { title: "Buying a home", image: "mortgage-icon.png", href: "/mortgages" },
-  { title: "Mortgage renewal", image: "credit-card-icon.png", href: "/mortgages" },
-  { title: "Home equity", image: "payment-overview-icon.png", href: "/lending" },
-  { title: "Build your savings", image: "target-icon.png", href: "/savings" },
-  { title: "New to Canada", image: "newcomer-icon.png", href: "/accounts" },
-  { title: "Student finances", image: "students-icon.png", href: "/accounts" },
-  { title: "Cross-border planning", image: "flag-usa-icon.png", href: "/smart-advice" },
+  { title: "Everyday accounts", image: "surecrest-account.svg", href: "/accounts" },
+  { title: "International banking", image: "surecrest-international.svg", href: "/smart-advice" },
+  { title: "Personal loans", image: "surecrest-loans.svg", href: "/lending" },
+  { title: "Build your savings", image: "surecrest-savings.svg", href: "/savings" },
+  { title: "New to Canada", image: "surecrest-newcomer.svg", href: "/accounts" },
+  { title: "Student finances", image: "surecrest-students.svg", href: "/accounts" },
+  { title: "Cross-border planning", image: "surecrest-cross-border.svg", href: "/smart-advice" },
 ];
 
 const currencies = [
@@ -61,8 +61,8 @@ export default function HomePage() {
             i
           </span>
           <p>
-            Apex Mortgage offers personalized guidance to help you make
-            confident decisions about home financing.
+            Surecrest Bank brings secure, straightforward banking to every
+            step of your financial journey.
           </p>
         </div>
       </div>
@@ -70,22 +70,22 @@ export default function HomePage() {
         <div className="page-width home-hero-inner">
           <div className="home-hero-message">
             <span className="sample-pill">
-              <span aria-hidden="true">✦</span> Apex Mortgage
+              <span aria-hidden="true">✦</span> Surecrest Bank
             </span>
-            <h1>Make yourself at home.</h1>
+            <h1>Your Trust. Our Commitment.</h1>
             <p>
-              Explore mortgage options, get thoughtful advice, and take your
-              next step with a team that puts your plans first.
+              Banking with confidence starts with secure, simple ways to manage
+              your money and a team that puts your plans first.
             </p>
-            <Link className="button button-primary" href="/mortgages">
-              Explore mortgages
+            <Link className="button button-primary" href="/accounts">
+              Explore banking
             </Link>
           </div>
           <div className="home-hero-visual">
             <PaymentCard className="home-debit-card" />
           </div>
           <aside aria-labelledby="home-signin-title" className="home-signin-card">
-            <h2 id="home-signin-title">Sign on to your account</h2>
+            <h2 id="home-signin-title">Sign in to online banking</h2>
             <p className="home-signin-intro">
               Pick up where you left off.
             </p>
@@ -99,8 +99,8 @@ export default function HomePage() {
       <section className="sample-section">
         <div className="page-width">
           <div className="sample-section-heading">
-            <p>Welcome to Apex Mortgage</p>
-            <h2>Do more with your account</h2>
+            <p>Welcome to Surecrest Bank</p>
+            <h2>Banking for all the things you plan</h2>
           </div>
           <div className="account-grid">
             <article className="quick-links-card">
@@ -110,13 +110,13 @@ export default function HomePage() {
                 <Link className="button button-primary" href="/contactus">
                   Meet with us
                 </Link>
-                <span>Connect with our mortgage team</span>
+                <span>Connect with our banking team</span>
               </div>
               <ul>
-                <li><span aria-hidden="true">%</span><Link href="/mortgages">Mortgage options</Link></li>
-                <li><span aria-hidden="true">⌂</span><Link href="/smart-advice">Homebuyer advice</Link></li>
-                <li><span aria-hidden="true">↻</span><Link href="/mortgages">Renew your mortgage</Link></li>
-                <li><span aria-hidden="true">▣</span><Link href="/ways-to-finance">Ways to finance</Link></li>
+                <li><span aria-hidden="true">▣</span><Link href="/accounts">Explore accounts</Link></li>
+                <li><span aria-hidden="true">⌂</span><Link href="/savings">Savings options</Link></li>
+                <li><span aria-hidden="true">↻</span><Link href="/lending">Personal loans</Link></li>
+                <li><span aria-hidden="true">◷</span><Link href="/contactus">Talk to an advisor</Link></li>
               </ul>
             </article>
             {accountCards.map((card) => (
@@ -143,7 +143,7 @@ export default function HomePage() {
       <section className="sample-section sample-section-gray">
         <div className="page-width">
           <div className="sample-section-heading sample-section-heading-left">
-            <h2>Why choose Apex?</h2>
+            <h2>Why choose Surecrest Bank?</h2>
           </div>
           <div className="benefit-layout">
             <div>
@@ -176,7 +176,7 @@ export default function HomePage() {
                   move.
                 </p>
                 <Link className="sample-link" href="/about">
-                  Learn about Apex <span aria-hidden="true">›</span>
+                  Learn about Surecrest Bank <span aria-hidden="true">›</span>
                 </Link>
               </div>
             </article>
@@ -187,19 +187,19 @@ export default function HomePage() {
         <div className="page-width">
           <div className="sample-section-heading">
             <p>Here for what comes next</p>
-            <h2>For all your financing needs</h2>
+            <h2>Everyday and international banking</h2>
           </div>
           <div className="needs-grid">
-            <Link className="needs-card" href="/mortgages">
+            <Link className="needs-card" href="/accounts">
               <Image
-                alt="A family making a home together"
+                alt="A family planning their finances"
                 fill
                 src="/images/home/personal-financing-img.png"
               />
               <span className="needs-card-overlay" />
               <span className="needs-card-copy">
-                <strong>Mortgages</strong>
-                <span>Explore options for your next home</span>
+                <strong>Everyday accounts</strong>
+                <span>Bank with confidence at home or abroad</span>
               </span>
             </Link>
             <Link className="needs-card" href="/lending">
@@ -210,8 +210,8 @@ export default function HomePage() {
               />
               <span className="needs-card-overlay" />
               <span className="needs-card-copy">
-                <strong>Lending</strong>
-                <span>Find a way to fund your plans</span>
+                <strong>Personal loans</strong>
+                <span>Borrow for the plans that matter to you</span>
               </span>
             </Link>
             <Link className="needs-card" href="/savings">
@@ -243,7 +243,7 @@ export default function HomePage() {
                 fit your day-to-day plans.
               </p>
               <p>
-                From home improvements to life’s milestones, get clear
+                From travel to life’s milestones, get clear
                 information before you decide.
               </p>
               <Link className="button button-primary" href="/credit-cards">
@@ -278,14 +278,14 @@ export default function HomePage() {
         <div className="page-width join-layout">
           <div className="join-copy">
             <p className="sample-kicker">Start your journey with us</p>
-            <h2>An easier way to get started</h2>
+            <h2>An easier way to start banking</h2>
             <p>
-              Begin online and get support from our team as you explore your
-              home financing options.
+              Begin online and get support from our team as you explore
+              Surecrest Bank account options.
             </p>
             <ul className="join-benefits">
               <li><span>✓</span> Tell us what you are planning</li>
-              <li><span>✓</span> Explore mortgage options that fit</li>
+              <li><span>✓</span> Explore banking options that fit</li>
               <li><span>✓</span> Get help with your next steps</li>
             </ul>
             <Link className="button button-primary" href="/register">
@@ -398,10 +398,10 @@ export default function HomePage() {
         <div className="page-width home-trust-inner">
           <span aria-hidden="true">⌂</span>
           <p>
-            A clearer path to home starts with good guidance.
+            Banking with confidence.
           </p>
           <Link className="sample-link" href="/contactus">
-            Talk to Apex <span aria-hidden="true">›</span>
+            Talk to Surecrest Bank <span aria-hidden="true">›</span>
           </Link>
         </div>
       </section>

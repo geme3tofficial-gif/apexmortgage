@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import DashboardModal from "../dashboard-modal";
@@ -25,19 +26,19 @@ type CardRequest = {
 const products: CardProduct[] = [
   {
     code: "everyday",
-    name: "Apex Everyday",
+    name: "Surecrest Everyday",
     type: "debit",
     description: "A debit card request linked to your everyday account.",
   },
   {
     code: "rewards",
-    name: "Apex Rewards",
+    name: "Surecrest Rewards",
     type: "credit",
     description: "A credit card request for everyday purchases.",
   },
   {
     code: "travel",
-    name: "Apex Travel",
+    name: "Surecrest Travel",
     type: "credit",
     description: "A credit card request designed for travel spending.",
   },
@@ -156,7 +157,13 @@ export default function CardsPage() {
         {visibleProducts.map((product) => (
           <article className={styles.productCard} key={product.code}>
             <div className={styles.productCardArt}>
-              <span>Apex Mortgage</span>
+              <Image
+                alt=""
+                className={styles.productCardEmblem}
+                height={38}
+                src="/images/surecrest-emblem.png"
+                width={68}
+              />
               <strong>{product.name}</strong>
               <small>{product.type} card</small>
             </div>

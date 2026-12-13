@@ -13,7 +13,7 @@ export default function AdminLoginPage() {
         <p className={styles.eyebrow}>Restricted access</p>
         <h1>Administrator sign in</h1>
         <p className={styles.loginDescription}>
-          Sign in with an authorized Apex administrator account.
+          Sign in with an authorized Surecrest Bank administrator account.
         </p>
         <AdminLoginForm />
       </div>

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import styles from "./dashboard.module.css";
 
 type ListingSkeletonProps = {
@@ -11,13 +12,13 @@ function BrandLoader() {
     <div aria-hidden="true" className={styles.brandLoader}>
       <div className={styles.brandLoaderContent}>
         <span className={styles.brandLoaderRing} />
-        <span className={styles.brandLoaderWordmark}>
-          {Array.from("APEXBANK", (letter, index) => (
-            <span className={styles.brandLoaderLetter} key={`${letter}-${index}`}>
-              {letter}
-            </span>
-          ))}
-        </span>
+        <Image
+          alt=""
+          className={styles.brandLoaderEmblem}
+          height={34}
+          src="/images/surecrest-emblem.png"
+          width={60}
+        />
       </div>
     </div>
   );

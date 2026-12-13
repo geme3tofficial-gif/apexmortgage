@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import DashboardModal from "./dashboard-modal";
@@ -246,8 +247,14 @@ export default function DashboardShell({ children }: { children: React.ReactNode
         className={`${styles.sidebar} ${mobileNavOpen ? styles.sidebarOpen : ""}`}
       >
         <Link className={styles.sidebarBrand} href="/">
-          <span aria-hidden="true" className={styles.brandMark}>A</span>
-          <span>Apex <strong>Mortgage</strong></span>
+          <Image
+            alt=""
+            className={styles.brandEmblem}
+            height={30}
+            src="/images/surecrest-emblem.png"
+            width={52}
+          />
+          <span>Surecrest <strong>Bank</strong></span>
         </Link>
         <p className={styles.sidebarSection}>My account</p>
         <nav className={styles.sidebarNav}>

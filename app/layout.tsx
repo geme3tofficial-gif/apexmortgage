@@ -14,11 +14,16 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Apex Mortgage | A clearer path home",
-    template: "%s | Apex Mortgage",
+    default: "Surecrest Bank | Your Trust. Our Commitment.",
+    template: "%s | Surecrest Bank",
   },
   description:
-    "Explore thoughtful mortgage options and get expert guidance from Apex Mortgage.",
+    "Bank with confidence through secure, straightforward online banking from Surecrest Bank.",
+  icons: {
+    icon: "/images/surecrest-monogram.jpg",
+    shortcut: "/images/surecrest-monogram.jpg",
+    apple: "/images/surecrest-monogram.jpg",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

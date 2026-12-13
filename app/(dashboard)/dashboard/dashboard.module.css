@@ -1,14 +1,16 @@
 .dashboardShell {
-  --navy: #143b67;
-  --blue: #1e5d91;
-  --blue-soft: #eaf3fa;
+  --navy: #112b50;
+  --blue: #355578;
+  --blue-soft: #edf2f8;
   --green: #11764e;
   --green-soft: #e6f5ed;
-  --ink: #1d2c3b;
-  --muted: #657789;
-  --border: #e1eaf1;
+  --gold: #c8a253;
+  --gold-soft: #f7f1e4;
+  --ink: #172a43;
+  --muted: #667487;
+  --border: #e1e6ed;
 
-  background: #e8eaf0;
+  background: #f0f3f7;
   color: var(--ink);
   display: grid;
   grid-template-columns: 252px minmax(0, 1fr);
@@ -41,30 +43,11 @@
   font-weight: 750;
 }
 
-.brandMark {
-  align-items: center;
-  background: var(--navy);
-  border-radius: 11px 11px 11px 3px;
-  color: #fff;
-  display: inline-flex;
-  font-size: 17px;
-  font-weight: 750;
-  height: 35px;
-  justify-content: center;
-  position: relative;
-  width: 35px;
-}
-
-.brandMark::after {
-  background: #56be8b;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  bottom: -2px;
-  content: "";
-  height: 9px;
-  position: absolute;
-  right: -3px;
-  width: 9px;
+.brandEmblem {
+  flex: 0 0 auto;
+  height: 30px;
+  object-fit: contain;
+  width: 52px;
 }
 
 .sidebarSection {
@@ -106,7 +89,7 @@
 
 .navLink:hover,
 .navLinkActive {
-  background: var(--blue-soft);
+  background: var(--gold-soft);
   color: var(--navy);
 }
 
@@ -123,7 +106,7 @@
 }
 
 .navLinkActive .navIcon {
-  color: var(--green);
+  color: var(--navy);
 }
 
 .sidebarFooter {
@@ -150,8 +133,8 @@
 }
 
 .sidebarLogout:hover {
-  background: #fff0ef;
-  color: #a33e39;
+  background: var(--blue-soft);
+  color: var(--navy);
 }
 
 .sidebarFootnote {
@@ -162,7 +145,7 @@
 }
 
 .dashboardWorkspace {
-  background: #e8eaf0;
+  background: #f0f3f7;
   min-width: 0;
 }
 
@@ -420,7 +403,7 @@
 }
 
 .choiceFieldset input {
-  accent-color: var(--green);
+  accent-color: var(--gold);
 }
 
 .demoNotice,
@@ -436,7 +419,7 @@
 }
 
 .inlineNotice a {
-  color: var(--green);
+  color: var(--navy);
   font-weight: 700;
   text-decoration: underline;
 }
@@ -461,12 +444,12 @@
 }
 
 .buttonPrimary {
-  background: var(--green);
-  color: #fff;
+  background: var(--gold);
+  color: var(--navy);
 }
 
 .buttonPrimary:hover:not(:disabled) {
-  background: #0c603f;
+  background: #d4b66f;
 }
 
 .buttonPrimary:disabled {
@@ -599,7 +582,7 @@
 }
 
 .chartBar {
-  background: linear-gradient(180deg, #39a977, #1d6193);
+  background: linear-gradient(180deg, #d6b66e, #112b50);
   border-radius: 6px 6px 0 0;
   min-height: 3px;
   width: 100%;
@@ -637,7 +620,7 @@
 }
 
 .textLink {
-  color: var(--green);
+  color: var(--navy);
   font-size: 12px;
   font-weight: 700;
 }
@@ -753,14 +736,16 @@
 }
 
 .page {
-  --navy: #143b67;
-  --blue: #1e5d91;
-  --blue-soft: #eaf3fa;
+  --navy: #112b50;
+  --blue: #355578;
+  --blue-soft: #edf2f8;
   --green: #11764e;
   --green-soft: #e6f5ed;
-  --ink: #1d2c3b;
-  --muted: #657789;
-  --border: #e1eaf1;
+  --gold: #c8a253;
+  --gold-soft: #f7f1e4;
+  --ink: #172a43;
+  --muted: #667487;
+  --border: #e1e6ed;
 
   background: transparent;
   color: var(--ink);
@@ -839,8 +824,8 @@
 
 .welcome {
   background:
-    radial-gradient(ellipse at 92% 10%, rgb(66 173 127 / 22%), transparent 34%),
-    linear-gradient(115deg, #123861 0%, #1c5a88 72%, #17664f 100%);
+    radial-gradient(ellipse at 92% 10%, rgb(200 162 83 / 20%), transparent 34%),
+    linear-gradient(115deg, #102644 0%, #19385e 72%, #112b50 100%);
   border-radius: 16px;
   box-shadow: 0 14px 32px rgb(20 59 103 / 12%);
   color: #fff;
@@ -850,7 +835,7 @@
 }
 
 .eyebrow {
-  color: var(--green);
+  color: var(--navy);
   font-size: 11px;
   font-weight: 750;
   letter-spacing: 1.2px;
@@ -869,6 +854,10 @@
   color: #e0edf6;
   font-size: 14px;
   margin: 0;
+}
+
+.welcome .eyebrow {
+  color: #e5ca87;
 }
 
 .welcome > .userIdNote {
@@ -918,7 +907,7 @@
 }
 
 .accountGrid .card:hover {
-  border-top-color: var(--green);
+  border-top-color: var(--gold);
   box-shadow: 0 12px 26px rgb(24 54 82 / 9%);
   transform: translateY(-2px);
 }
@@ -1013,15 +1002,15 @@
 
 .card button,
 .page > button {
-  background: var(--green);
-  border-color: var(--green);
-  color: #fff;
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--navy);
 }
 
 .card button:hover:not(:disabled),
 .page > button:hover {
-  background: #0c603f;
-  border-color: #0c603f;
+  background: #d4b66f;
+  border-color: #d4b66f;
   transform: translateY(-1px);
 }
 
@@ -1037,7 +1026,7 @@
 }
 
 .sectionHeading .eyebrow {
-  color: var(--green);
+  color: var(--navy);
 }
 
 .sectionHeading h2 {
@@ -1247,8 +1236,8 @@
 
 .productCardArt {
   background:
-    radial-gradient(ellipse at 90% 10%, rgb(66 173 127 / 34%), transparent 42%),
-    linear-gradient(125deg, #123861, #1c5a88 72%, #17664f);
+    radial-gradient(ellipse at 90% 10%, rgb(200 162 83 / 30%), transparent 42%),
+    linear-gradient(125deg, #102644, #19385e 72%, #112b50);
   border-radius: 9px;
   color: #fff;
   display: flex;
@@ -1259,10 +1248,16 @@
   padding: 17px;
 }
 
-.productCardArt span,
 .productCardArt small {
   color: #dceaf4;
   font-size: 10px;
+}
+
+.productCardEmblem {
+  display: block;
+  height: 38px;
+  object-fit: contain;
+  width: 68px;
 }
 
 .productCardArt strong {
@@ -1278,10 +1273,10 @@
 
 .buttonLink {
   align-items: center;
-  background: var(--green);
-  border: 1px solid var(--green);
+  background: var(--gold);
+  border: 1px solid var(--gold);
   border-radius: 8px;
-  color: #fff;
+  color: var(--navy);
   display: inline-flex;
   font-size: 12px;
   font-weight: 700;
@@ -1292,7 +1287,7 @@
 }
 
 .buttonLink:hover {
-  background: #0c603f;
+  background: #d4b66f;
 }
 
 .modalCopy {
@@ -1369,7 +1364,7 @@
 }
 
 .supportTabActive {
-  border-bottom-color: var(--green);
+  border-bottom-color: var(--gold);
   color: var(--navy);
   font-weight: 700;
 }
@@ -1535,7 +1530,7 @@
 }
 
 .overviewWelcome > div > p:last-child strong {
-  color: var(--green);
+  color: var(--gold);
   font-weight: 750;
 }
 
@@ -1672,9 +1667,15 @@
 .overviewBankCardTop {
   align-items: center;
   display: flex;
-  font-size: 12px;
   font-weight: 700;
   justify-content: space-between;
+}
+
+.overviewCardEmblem {
+  display: block;
+  height: 30px;
+  object-fit: contain;
+  width: 54px;
 }
 
 .overviewCardChip {
@@ -1820,8 +1821,8 @@
 }
 
 .overviewAction:nth-child(even) .overviewActionIcon {
-  background: var(--green-soft);
-  color: var(--green);
+  background: var(--gold-soft);
+  color: var(--navy);
 }
 
 .overviewActionIcon svg {
@@ -2255,72 +2256,18 @@
   animation: brandRingRotate 1.2s linear infinite;
   border: 2px solid transparent;
   border-radius: 50%;
-  border-right-color: var(--green);
+  border-right-color: var(--gold);
   border-top-color: var(--navy);
   height: 68px;
   position: absolute;
   width: 68px;
 }
 
-.brandLoaderWordmark {
-  align-items: center;
-  display: inline-flex;
-  gap: 1px;
+.brandLoaderEmblem {
+  height: 34px;
+  object-fit: contain;
+  width: 60px;
   z-index: 1;
-}
-
-.brandLoaderLetter {
-  animation: brandLetterPulse 1.35s ease-in-out infinite;
-  color: var(--navy);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-}
-
-.brandLoaderLetter:nth-child(n + 5) {
-  color: var(--green);
-}
-
-.brandLoaderLetter:nth-child(2) {
-  animation-delay: 80ms;
-}
-
-.brandLoaderLetter:nth-child(3) {
-  animation-delay: 160ms;
-}
-
-.brandLoaderLetter:nth-child(4) {
-  animation-delay: 240ms;
-}
-
-.brandLoaderLetter:nth-child(5) {
-  animation-delay: 320ms;
-}
-
-.brandLoaderLetter:nth-child(6) {
-  animation-delay: 400ms;
-}
-
-.brandLoaderLetter:nth-child(7) {
-  animation-delay: 480ms;
-}
-
-.brandLoaderLetter:nth-child(8) {
-  animation-delay: 560ms;
-}
-
-@keyframes brandLetterPulse {
-  0%,
-  70%,
-  100% {
-    opacity: 0.48;
-    transform: translateY(0);
-  }
-
-  35% {
-    opacity: 1;
-    transform: translateY(-3px);
-  }
 }
 
 @keyframes brandRingRotate {
@@ -2424,7 +2371,6 @@
   .dataRow,
   .overviewTable tbody tr,
   .skeletonBlock,
-  .brandLoaderLetter,
   .brandLoaderRing {
     animation: none;
   }
@@ -2437,13 +2383,8 @@
     background: #edf1f5;
   }
 
-  .brandLoaderLetter {
-    opacity: 1;
-    transform: none;
-  }
-
   .brandLoaderRing {
-    border-bottom-color: var(--green);
+    border-bottom-color: var(--gold);
     border-left-color: var(--navy);
   }
 }

@@ -9,7 +9,7 @@ const faqs = [
     answer: "Support requests can be submitted at any time. A team member will follow up during business hours.",
   },
   {
-    question: "Does Apex offer online account services?",
+    question: "Does Surecrest Bank offer online account services?",
     answer: "You can review your account overview, ledger activity, saved recipients, and security settings here.",
   },
   {
@@ -21,7 +21,7 @@ const faqs = [
     answer: "Use Send money to create a simulated transfer to a saved recipient. No real funds are moved.",
   },
   {
-    question: "Does Apex offer loans?",
+    question: "Does Surecrest Bank offer loans?",
     answer: "Use Apply for a loan to submit a request for review. A request is not an approval or loan offer.",
   },
 ];
