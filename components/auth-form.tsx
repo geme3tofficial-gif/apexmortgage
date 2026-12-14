@@ -167,7 +167,6 @@ export default function AuthForm({
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [profileImage, setProfileImage] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [requiresMfa, setRequiresMfa] = useState(false);
   const [latestBirthDate, setLatestBirthDate] = useState<string | undefined>(
     undefined,
   );
@@ -232,26 +231,6 @@ export default function AuthForm({
 
     try {
       if (mode === "login") {
-        if (requiresMfa) {
-          const formData = new FormData(event.currentTarget);
-          const response = await fetch("/api/auth/mfa/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ code: formData.get("code") }),
-          });
-          const result = (await response.json()) as { error?: string };
-
-          if (!response.ok) {
-            showLoginError(
-              result.error ?? "Verification failed. Please try again.",
-            );
-            return;
-          }
-
-          router.replace("/dashboard");
-          return;
-        }
-
         const formData = new FormData(event.currentTarget);
         const response = await fetch("/api/auth/login", {
           method: "POST",
@@ -263,7 +242,7 @@ export default function AuthForm({
         });
         const result = (await response.json()) as {
           error?: string;
-          requiresMfa?: boolean;
+          requiresEmailMfa?: boolean;
         };
 
         if (!response.ok) {
@@ -271,9 +250,8 @@ export default function AuthForm({
           return;
         }
 
-        if (result.requiresMfa) {
-          setRequiresMfa(true);
-          setMessage("Enter the code from your authenticator app to continue.");
+        if (result.requiresEmailMfa) {
+          router.replace("/dashboard/two-factor-authentication/verify-email");
           return;
         }
 
@@ -320,11 +298,17 @@ export default function AuthForm({
           error?: string;
           loginId?: string;
           message?: string;
+          requiresEmailMfa?: boolean;
           profileImageWarning?: string;
         };
 
         if (!response.ok) {
           setMessage(result.error ?? "Could not create your account.");
+          return;
+        }
+
+        if (result.requiresEmailMfa) {
+          router.replace("/dashboard/two-factor-authentication/verify-email");
           return;
         }
 
@@ -847,93 +831,62 @@ export default function AuthForm({
           </>
         ) : (
           <>
-            {mode === "login" && requiresMfa ? (
+            <div className="field">
+              <label htmlFor={mode === "login" ? "login-id" : "email"}>
+                {mode === "login" ? "User ID" : "Email address"}
+              </label>
+              <input
+                autoComplete={mode === "login" ? "username" : "email"}
+                id={mode === "login" ? "login-id" : "email"}
+                inputMode={mode === "login" ? "numeric" : undefined}
+                maxLength={mode === "login" ? 10 : undefined}
+                minLength={mode === "login" ? 10 : undefined}
+                name={mode === "login" ? "loginId" : "email"}
+                pattern={mode === "login" ? "[0-9]{10}" : undefined}
+                placeholder={mode === "login" ? "0009292532" : "name@example.com"}
+                required
+                type={mode === "login" ? "text" : "email"}
+              />
+              {mode === "login" && (
+                <label className="remember-row">
+                  <input name="remember" type="checkbox" />
+                  Remember my account
+                </label>
+              )}
+            </div>
+            {mode === "login" && (
               <div className="field">
-                <label htmlFor="authenticator-code">Authenticator code</label>
-                <input
-                  autoComplete="one-time-code"
-                  id="authenticator-code"
-                  inputMode="numeric"
-                  maxLength={8}
-                  minLength={6}
-                  name="code"
-                  pattern="[0-9]{6,8}"
-                  required
-                  type="text"
-                />
-              </div>
-            ) : (
-              <>
-                <div className="field">
-                  <label htmlFor={mode === "login" ? "login-id" : "email"}>
-                    {mode === "login" ? "User ID" : "Email address"}
-                  </label>
-                  <input
-                    autoComplete={mode === "login" ? "username" : "email"}
-                    id={mode === "login" ? "login-id" : "email"}
-                    inputMode={mode === "login" ? "numeric" : undefined}
-                    maxLength={mode === "login" ? 10 : undefined}
-                    minLength={mode === "login" ? 10 : undefined}
-                    name={mode === "login" ? "loginId" : "email"}
-                    pattern={mode === "login" ? "[0-9]{10}" : undefined}
-                    placeholder={mode === "login" ? "0009292532" : "name@example.com"}
-                    required
-                    type={mode === "login" ? "text" : "email"}
-                  />
-                  {mode === "login" && (
-                    <label className="remember-row">
-                      <input name="remember" type="checkbox" />
-                      Remember my account
-                    </label>
-                  )}
+                <div className="password-row">
+                  <label htmlFor="password">Password</label>
+                  <span className="auth-recovery-links">
+                    <Link href="/forgot-user-id">Forgot User ID?</Link>
+                    <Link href="/reset-password">Forgot password?</Link>
+                  </span>
                 </div>
-                {mode === "login" && (
-                  <div className="field">
-                    <div className="password-row">
-                      <label htmlFor="password">Password</label>
-                      <span className="auth-recovery-links">
-                        <Link href="/forgot-user-id">Forgot User ID?</Link>
-                        <Link href="/reset-password">Forgot password?</Link>
-                      </span>
-                    </div>
-                    <input
-                      autoComplete="current-password"
-                      id="password"
-                      minLength={12}
-                      name="password"
-                      placeholder="At least 12 characters"
-                      required
-                      type={isPasswordVisible ? "text" : "password"}
-                    />
-                    <label className="remember-row">
-                      <input
-                        checked={isPasswordVisible}
-                        onChange={(e) => setIsPasswordVisible(e.target.checked)}
-                        type="checkbox"
-                      />
-                      Show password
-                    </label>
-                  </div>
-                )}
-              </>
+                <input
+                  autoComplete="current-password"
+                  id="password"
+                  minLength={12}
+                  name="password"
+                  placeholder="At least 12 characters"
+                  required
+                  type={isPasswordVisible ? "text" : "password"}
+                />
+                <label className="remember-row">
+                  <input
+                    checked={isPasswordVisible}
+                    onChange={(e) => setIsPasswordVisible(e.target.checked)}
+                    type="checkbox"
+                  />
+                  Show password
+                </label>
+              </div>
             )}
             <div className="auth-actions">
-              {mode === "login" && !requiresMfa && (
+              {mode === "login" && (
                 <Link className="button button-outline" href="/register">
                   Register
                 </Link>
-              )}
-              {mode === "login" && requiresMfa && (
-                <button
-                  className="button button-outline"
-                  onClick={() => {
-                    setRequiresMfa(false);
-                    setMessage("");
-                  }}
-                  type="button"
-                >
-                  Back
-                </button>
               )}
               <button
                 className="button button-primary"
@@ -942,9 +895,7 @@ export default function AuthForm({
               >
                 {isSubmitting
                   ? "Please wait..."
-                  : requiresMfa
-                    ? "Verify and sign on"
-                    : (submitLabel ?? (mode === "login" ? "Sign on" : "Send"))}
+                  : (submitLabel ?? (mode === "login" ? "Sign on" : "Send"))}
               </button>
             </div>
           </>

@@ -1,14 +1,17 @@
-import {
-  AccountStatus,
-  SecurityEventType,
-} from "@/generated/prisma/client";
+import { SecurityEventType } from "@/generated/prisma/client";
 import { isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  issueEmailMfaChallenge,
+  type EmailMfaIssueResult,
+} from "@/lib/security/email-mfa";
 import { getRequestActivityMetadata } from "@/lib/security/request-metadata";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const lockedMessage =
   "This account is locked. Contact support or an administrator.";
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -253,7 +256,7 @@ export async function POST(request: Request) {
 
   const currentSecurity = await prisma.userSecurity.findUnique({
     where: { userId: signedInUserId },
-    select: { lockedAt: true, lastCountryCode: true },
+    select: { lockedAt: true },
   });
 
   if (currentSecurity?.lockedAt) {
@@ -279,84 +282,73 @@ export async function POST(request: Request) {
     return Response.json({ error: lockedMessage }, { status: 423 });
   }
 
-  const countryChanged = Boolean(
-    metadata.countryCode &&
-      currentSecurity?.lastCountryCode &&
-      metadata.countryCode !== currentSecurity.lastCountryCode,
-  );
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims();
+  const sessionId = claimsData?.claims?.session_id;
+  if (
+    claimsError ||
+    claimsData?.claims?.sub !== signedInUserId ||
+    typeof sessionId !== "string" ||
+    !uuidPattern.test(sessionId)
+  ) {
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) {
+      throw new Error("Could not clear the incomplete user session.", {
+        cause: signOutError,
+      });
+    }
 
-  const { data: assurance, error: assuranceError } =
-    await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-
-  if (assuranceError) {
-    throw new Error("Could not verify the sign-in authentication level.", {
-      cause: assuranceError,
-    });
-  }
-
-  if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
     return Response.json(
-      { requiresMfa: true },
-      { headers: { "Cache-Control": "no-store" } },
+      { error: "Sign-in verification is temporarily unavailable." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
 
-  await prisma.$transaction(async (transaction) => {
-    await transaction.userSecurity.upsert({
-      where: { userId: signedInUserId },
-      create: {
-        userId: signedInUserId,
-        lastCountryCode: metadata.countryCode,
-      },
-      update: {
-        failedLoginCount: 0,
-        ...(metadata.countryCode
-          ? { lastCountryCode: metadata.countryCode }
-          : {}),
-      },
+  let issueResult: EmailMfaIssueResult;
+  try {
+    issueResult = await issueEmailMfaChallenge({
+      sessionId,
+      userId: signedInUserId,
+      email,
     });
-    if (countryChanged && metadata.countryCode) {
-      await transaction.account.updateMany({
-        where: {
-          userId: signedInUserId,
-          status: { not: AccountStatus.CLOSED },
-          transferSuspended: false,
-        },
-        data: {
-          transferSuspended: true,
-          transferSuspensionReason:
-            "New-country sign-in requires administrator review.",
-        },
-      });
-      await transaction.securityEvent.create({
-        data: {
-          userId: signedInUserId,
-          eventType: SecurityEventType.COUNTRY_CHANGE_FROZEN,
-          ipAddress: metadata.ipAddress,
-          ipSource: metadata.ipSource,
-          countryCode: metadata.countryCode,
-          userAgent: metadata.userAgent,
-          summary: `New-country sign-in detected (${currentSecurity?.lastCountryCode} to ${metadata.countryCode}); outgoing transfers restricted.`,
-        },
+  } catch (error) {
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) {
+      throw new Error("Could not clear the incomplete user session.", {
+        cause: signOutError,
       });
     }
-    await transaction.securityEvent.create({
-      data: {
-        userId: signedInUserId,
-        eventType: SecurityEventType.LOGIN_SUCCEEDED,
-        ipAddress: metadata.ipAddress,
-        ipSource: metadata.ipSource,
-        countryCode: metadata.countryCode,
-        userAgent: metadata.userAgent,
-        summary: "Password sign-in succeeded.",
-      },
-    });
-    await transaction.securityEvent.deleteMany({
-      where: {
-        createdAt: { lt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
-      },
-    });
-  });
+    throw error;
+  }
 
-  return Response.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
+  if (issueResult !== "sent") {
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) {
+      throw new Error("Could not clear the unverified user session.", {
+        cause: signOutError,
+      });
+    }
+
+    const messages = {
+      rate_limited:
+        "A verification code was sent recently. Wait a minute before signing in again.",
+      not_configured: "Email sign-in verification is not configured.",
+      schema_not_ready:
+        "Email sign-in verification is unavailable until pending database migrations are applied.",
+      delivery_failed: "Could not send a sign-in code. Please try again later.",
+    } as const;
+
+    return Response.json(
+      { error: messages[issueResult] },
+      {
+        status: issueResult === "rate_limited" ? 429 : 503,
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
+  }
+
+  return Response.json(
+    { requiresEmailMfa: true },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

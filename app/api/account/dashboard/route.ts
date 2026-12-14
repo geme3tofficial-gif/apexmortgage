@@ -1,5 +1,5 @@
 import { unstable_rethrow } from "next/navigation";
-import { getAuthenticatedUserId } from "@/lib/admin/auth";
+import { authorizeDashboardRequest } from "@/lib/dashboard/request";
 import { prisma } from "@/lib/prisma";
 import { isDemoModeEnabled } from "@/lib/security/demo-mode";
 
@@ -15,13 +15,11 @@ function getErrorDetails(error: unknown) {
   };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const userId = await getAuthenticatedUserId();
-
-    if (!userId) {
-      return Response.json({ error: "Sign in is required." }, { status: 401 });
-    }
+    const auth = await authorizeDashboardRequest(request);
+    if ("response" in auth) return auth.response;
+    const { userId } = auth;
 
     const firstMonth = new Date();
     firstMonth.setUTCDate(1);
@@ -173,12 +171,16 @@ export async function GET() {
         type: transaction.type,
         reason: transaction.reason,
         createdAt: transaction.createdAt.toISOString(),
-        entries: transaction.entries.map((entry) => ({
-          direction: entry.direction,
-          amount: entry.amount.toString(),
-          currency: entry.account.currency,
-          accountNumberLastFour: entry.account.accountNumber.slice(-4),
-        })),
+        entries: transaction.entries.flatMap((entry) =>
+          entry.account
+            ? [{
+                direction: entry.direction,
+                amount: entry.amount.toString(),
+                currency: entry.account.currency,
+                accountNumberLastFour: entry.account.accountNumber.slice(-4),
+              }]
+            : [],
+        ),
       })),
       spendingByMonth: spendingRows.map((row) => ({
         month: row.month.toISOString(),

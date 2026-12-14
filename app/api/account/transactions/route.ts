@@ -40,13 +40,19 @@ export async function GET(request: Request) {
       reason: true,
       createdAt: true,
       entries: {
-        where: { account: { userId: auth.userId } },
+        where: {
+          OR: [
+            { account: { userId: auth.userId } },
+            { branchCashAccountId: { not: null } },
+          ],
+        },
         select: {
           direction: true,
           amount: true,
           account: {
             select: { accountNumber: true, currency: true },
           },
+          branchCashAccount: { select: { name: true } },
         },
       },
     },
@@ -59,12 +65,19 @@ export async function GET(request: Request) {
         type: transaction.type,
         reason: transaction.reason,
         createdAt: transaction.createdAt.toISOString(),
-        entries: transaction.entries.map((entry) => ({
-          direction: entry.direction,
-          amount: entry.amount.toString(),
-          currency: entry.account.currency,
-          accountNumberLastFour: entry.account.accountNumber.slice(-4),
-        })),
+        branchName:
+          transaction.entries.find((entry) => entry.branchCashAccount)
+            ?.branchCashAccount?.name ?? null,
+        entries: transaction.entries.flatMap((entry) =>
+          entry.account
+            ? [{
+                direction: entry.direction,
+                amount: entry.amount.toString(),
+                currency: entry.account.currency,
+                accountNumberLastFour: entry.account.accountNumber.slice(-4),
+              }]
+            : [],
+        ),
       })),
     },
     { headers: { "Cache-Control": "no-store" } },

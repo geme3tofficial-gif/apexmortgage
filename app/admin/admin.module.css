@@ -609,6 +609,138 @@
   margin: 0;
 }
 
+.branchAccountList {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  padding: 18px 21px;
+}
+
+.branchAccountCard {
+  border: 1px solid #e4e7ec;
+  border-radius: 8px;
+  display: grid;
+  gap: 7px;
+  padding: 14px;
+}
+
+.branchAccountCard strong {
+  color: #343a44;
+  font-size: 12px;
+}
+
+.branchAccountCard span {
+  color: #26734b;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.branchSetupForm,
+.counterForm {
+  align-items: end;
+  border-top: 1px solid #edf0f3;
+  display: grid;
+  gap: 13px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 18px 21px;
+}
+
+.branchSetupForm h3 {
+  color: #343a44;
+  font-size: 13px;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.branchSetupForm label,
+.counterForm label,
+.counterSearchForm label {
+  display: grid;
+  gap: 6px;
+}
+
+.branchSetupForm label span,
+.counterForm label span,
+.counterSearchForm label span {
+  color: #626c78;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.branchSetupForm input,
+.counterForm input,
+.counterForm select,
+.counterSearchForm input {
+  background: #fff;
+  border: 1px solid #dce1e6;
+  border-radius: 6px;
+  color: #2d333d;
+  font: inherit;
+  font-size: 12px;
+  min-height: 39px;
+  min-width: 0;
+  padding: 0 10px;
+  width: 100%;
+}
+
+.counterReasonField {
+  grid-column: 1 / -1;
+}
+
+.counterSearchForm {
+  align-items: end;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 18px 21px 0;
+}
+
+.counterSelectionFilters {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 18px 21px 0;
+}
+
+.counterSelectionFilters label {
+  display: grid;
+  gap: 6px;
+}
+
+.counterSelectionFilters label span {
+  color: #626c78;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.counterSelectionFilters select {
+  background: #fff;
+  border: 1px solid #dce1e6;
+  border-radius: 6px;
+  color: #2d333d;
+  font: inherit;
+  font-size: 12px;
+  min-height: 39px;
+  min-width: 0;
+  padding: 0 10px;
+  width: 100%;
+}
+
+.counterActivityList {
+  display: grid;
+}
+
+.counterActivityCard {
+  border-bottom: 1px solid #edf0f3;
+  display: grid;
+  gap: 9px;
+  padding: 17px 21px;
+}
+
+.counterActivityCard:last-child {
+  border-bottom: 0;
+}
+
 .fundingEntry {
   align-items: flex-start;
   border-top: 1px solid #f1f3f5;
@@ -1086,6 +1218,11 @@
   .managedAccount .adjustmentForm {
     grid-template-columns: 1fr 1fr;
   }
+
+  .branchSetupForm,
+  .counterForm {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 @media (max-width: 700px) {
@@ -1163,6 +1300,31 @@
 
   .managedAccount .adjustmentForm {
     grid-template-columns: 1fr;
+  }
+
+  .branchSetupForm,
+  .counterForm,
+  .counterSearchForm {
+    grid-template-columns: 1fr;
+    padding-inline: 14px;
+  }
+
+  .branchSetupForm h3,
+  .counterReasonField {
+    grid-column: auto;
+  }
+
+  .branchAccountList {
+    padding-inline: 14px;
+  }
+
+  .counterSelectionFilters {
+    grid-template-columns: 1fr;
+    padding-inline: 14px;
+  }
+
+  .counterActivityCard {
+    padding-inline: 14px;
   }
 
   .managementDialog {

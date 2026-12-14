@@ -24,7 +24,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             Users
           </Link>
           <Link className={styles.navLink} href="/admin/funding">
-            Demo funding
+            Funding
           </Link>
           <Link className={styles.navLink} href="/admin/security">
             Security

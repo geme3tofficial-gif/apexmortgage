@@ -7,7 +7,7 @@ import {
   Prisma,
   VerificationStatus,
 } from "@/generated/prisma/client";
-import { getAuthenticatedUserId, isSameOriginRequest } from "@/lib/admin/auth";
+import { authorizeDashboardRequest } from "@/lib/dashboard/request";
 import { prisma } from "@/lib/prisma";
 import { isDemoModeEnabled } from "@/lib/security/demo-mode";
 
@@ -34,9 +34,8 @@ function parseAmount(value: unknown): Prisma.Decimal | null {
 }
 
 export async function POST(request: Request) {
-  if (!isSameOriginRequest(request)) {
-    return Response.json({ error: "Forbidden." }, { status: 403 });
-  }
+  const auth = await authorizeDashboardRequest(request, true);
+  if ("response" in auth) return auth.response;
 
   if (!isDemoModeEnabled()) {
     return Response.json(
@@ -45,11 +44,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const userId = await getAuthenticatedUserId();
-
-  if (!userId) {
-    return Response.json({ error: "Sign in is required." }, { status: 401 });
-  }
+  const { userId } = auth;
 
   let body: unknown;
 

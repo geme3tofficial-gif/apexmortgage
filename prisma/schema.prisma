@@ -42,6 +42,7 @@ enum AdminAuditAction {
   USER_SECURITY_UNLOCKED
   USER_SESSIONS_REVOKED
   DEMO_LEDGER_ADJUSTMENT
+  BRANCH_COUNTER_TRANSACTION
   USER_ACCESS_DEACTIVATED
   USER_LOGIN_REMOVED
   USER_ACCOUNTS_CLOSED
@@ -69,6 +70,9 @@ enum LedgerTransactionType {
   DEMO_TRANSFER          @map("demo_transfer")
   DEMO_EXTERNAL_TRANSFER @map("demo_external_transfer")
   ADMIN_ADJUSTMENT       @map("admin_adjustment")
+  COUNTER_DEPOSIT        @map("counter_deposit")
+  COUNTER_WITHDRAWAL     @map("counter_withdrawal")
+  BRANCH_OPENING_BALANCE @map("branch_opening_balance")
 
   @@map("ledger_transaction_type")
 }
@@ -248,6 +252,18 @@ model Account {
   @@map("accounts")
 }
 
+model BranchCashAccount {
+  id            String        @id @default(uuid()) @db.Uuid
+  name          String        @unique @db.VarChar(100)
+  currency      String        @db.Char(3)
+  balance       Decimal       @default(0) @db.Decimal(19, 2)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  ledgerEntries LedgerEntry[]
+
+  @@map("branch_cash_accounts")
+}
+
 model AdminAuditLog {
   id            String           @id @default(uuid()) @db.Uuid
   actorUserId   String           @map("actor_user_id") @db.Uuid
@@ -283,6 +299,20 @@ model UserSecurity {
   updatedAt                     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("user_security")
+}
+
+model EmailMfaChallenge {
+  sessionId   String    @id @map("session_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  codeHash    String    @map("code_hash") @db.Char(64)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  attemptCount Int      @default(0) @map("attempt_count")
+  verifiedAt  DateTime? @map("verified_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+  @@map("email_mfa_challenges")
 }
 
 model SuspensionAppeal {
@@ -340,16 +370,19 @@ model LedgerTransaction {
 }
 
 model LedgerEntry {
-  id            String               @id @default(uuid()) @db.Uuid
-  transactionId String               @map("transaction_id") @db.Uuid
-  accountId     String               @map("account_id") @db.Uuid
-  direction     LedgerEntryDirection
-  amount        Decimal              @db.Decimal(19, 2)
-  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  transaction   LedgerTransaction    @relation(fields: [transactionId], references: [id], onDelete: Restrict)
-  account       Account              @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  id                  String               @id @default(uuid()) @db.Uuid
+  transactionId       String               @map("transaction_id") @db.Uuid
+  accountId           String?              @map("account_id") @db.Uuid
+  branchCashAccountId String?              @map("branch_cash_account_id") @db.Uuid
+  direction           LedgerEntryDirection
+  amount              Decimal              @db.Decimal(19, 2)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  transaction         LedgerTransaction    @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  account             Account?             @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  branchCashAccount   BranchCashAccount?   @relation(fields: [branchCashAccountId], references: [id], onDelete: Restrict)
 
   @@index([accountId, createdAt])
+  @@index([branchCashAccountId, createdAt])
   @@index([transactionId])
   @@map("ledger_entries")
 }

@@ -2,7 +2,7 @@ import {
   Prisma,
   SupportTicketStatus,
 } from "@/generated/prisma/client";
-import { getAuthenticatedUserId, isSameOriginRequest } from "@/lib/admin/auth";
+import { authorizeDashboardRequest } from "@/lib/dashboard/request";
 import { prisma } from "@/lib/prisma";
 import { verifySecurityAnswer } from "@/lib/security/security-questions";
 
@@ -25,11 +25,10 @@ async function getAccountEmail(userId: string): Promise<string | null> {
   return rows[0]?.email ?? null;
 }
 
-export async function GET() {
-  const userId = await getAuthenticatedUserId();
-  if (!userId) {
-    return Response.json({ error: "Sign in is required." }, { status: 401 });
-  }
+export async function GET(request: Request) {
+  const auth = await authorizeDashboardRequest(request);
+  if ("response" in auth) return auth.response;
+  const { userId } = auth;
 
   const [email, accounts, security, appeals] = await Promise.all([
     getAccountEmail(userId),
@@ -98,14 +97,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!isSameOriginRequest(request)) {
-    return Response.json({ error: "Forbidden." }, { status: 403 });
-  }
-
-  const userId = await getAuthenticatedUserId();
-  if (!userId) {
-    return Response.json({ error: "Sign in is required." }, { status: 401 });
-  }
+  const auth = await authorizeDashboardRequest(request, true);
+  if ("response" in auth) return auth.response;
+  const { userId } = auth;
 
   let body: unknown;
   try {

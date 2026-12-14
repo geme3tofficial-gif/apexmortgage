@@ -1,6 +1,11 @@
 import "server-only";
 
-import { getAuthenticatedUserId, isSameOriginRequest } from "@/lib/admin/auth";
+import {
+  getAuthenticatedSession,
+  getAuthenticatedUserId,
+  isSameOriginRequest,
+} from "@/lib/admin/auth";
+import { prisma } from "@/lib/prisma";
 
 export type DashboardAuthResult =
   | { userId: string; response?: never }
@@ -18,7 +23,41 @@ export async function authorizeDashboardRequest(
     return { response: Response.json({ error: "Forbidden." }, { status: 403 }) };
   }
 
-  const userId = await getAuthenticatedUserId();
+  const session = await getAuthenticatedSession();
+
+  if (!session) {
+    return {
+      response: Response.json(
+        { error: "Sign in is required." },
+        { status: 401 },
+      ),
+    };
+  }
+
+  const emailChallenge = session.sessionId
+    ? await prisma.emailMfaChallenge.findUnique({
+        where: { sessionId: session.sessionId },
+        select: { userId: true, verifiedAt: true },
+      })
+    : null;
+
+  if (
+    !emailChallenge ||
+    emailChallenge.userId !== session.userId ||
+    !emailChallenge.verifiedAt
+  ) {
+    return {
+      response: Response.json(
+        {
+          code: "EMAIL_MFA_REQUIRED",
+          error: "Verify the sign-in code sent to your email.",
+        },
+        { status: 428 },
+      ),
+    };
+  }
+
+  const userId = await getAuthenticatedUserId(session);
 
   if (!userId) {
     return {

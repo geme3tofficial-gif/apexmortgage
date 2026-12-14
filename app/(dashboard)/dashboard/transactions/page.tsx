@@ -10,6 +10,7 @@ type Transaction = {
   type: string;
   reason: string;
   createdAt: string;
+  branchName: string | null;
   entries: Array<{
     direction: "CREDIT" | "DEBIT";
     amount: string;
@@ -72,12 +73,13 @@ export default function TransactionsPage() {
 
   function exportTransactions() {
     const rows = [
-      ["Date", "Type", "Description", "Direction", "Amount", "Currency", "Account number"],
+      ["Date", "Type", "Description", "Branch", "Direction", "Amount", "Currency", "Account number"],
       ...transactions.flatMap((transaction) =>
         transaction.entries.map((entry) => [
           transaction.createdAt,
           transaction.type,
           transaction.reason,
+          transaction.branchName ?? "",
           entry.direction,
           entry.amount,
           entry.currency,
@@ -161,6 +163,7 @@ export default function TransactionsPage() {
                 <div>
                   <strong>{transaction.type.replaceAll("_", " ").toLowerCase()}</strong>
                   <small>{transaction.reason}</small>
+                  {transaction.branchName && <small>Branch: {transaction.branchName}</small>}
                 </div>
                 <div>
                   {transaction.entries.map((entry, index) => (

@@ -1,12 +1,70 @@
-import { Prisma } from "@/generated/prisma/client";
-import { getAuthenticatedUserId } from "@/lib/admin/auth";
+import {
+  AccountStatus,
+  AdminAuditAction,
+  LedgerEntryDirection,
+  LedgerTransactionType,
+  Prisma,
+  VerificationStatus,
+} from "@/generated/prisma/client";
+import { randomUUID } from "node:crypto";
+import { getAuthenticatedUserId, isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
 
-type EmailRow = { id: string; email: string };
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const maximumBalance = new Prisma.Decimal("99999999999999999.99");
+const branchFundingTypes = [
+  LedgerTransactionType.COUNTER_DEPOSIT,
+  LedgerTransactionType.COUNTER_WITHDRAWAL,
+];
 
-export async function GET() {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function parseAmount(value: unknown): Prisma.Decimal | null {
+  if (
+    typeof value !== "string" ||
+    !/^(?:0|[1-9]\d{0,16})(?:\.\d{1,2})?$/.test(value)
+  ) {
+    return null;
+  }
+
+  const amount = new Prisma.Decimal(value);
+  return amount.gt(0) && amount.lte(maximumBalance) ? amount : null;
+}
+
+function isFundingSchemaNotReady(error: unknown) {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    (error.code === "P2021" || error.code === "P2022")
+  );
+}
+
+function fundingSchemaNotReadyResponse() {
+  return Response.json(
+    {
+      error:
+        "Funding database tables are not installed. Apply pending migrations with npm run db:migrate:deploy.",
+    },
+    { status: 503 },
+  );
+}
+
+async function getAdminActorId() {
   const actorUserId = await getAuthenticatedUserId();
+  if (!actorUserId) return null;
 
+  const adminRole = await prisma.adminRole.findUnique({
+    where: { userId: actorUserId },
+    select: { userId: true },
+  });
+
+  return adminRole?.userId ?? null;
+}
+
+export async function GET(request: Request) {
+  const actorUserId = await getAdminActorId();
   if (!actorUserId) {
     return Response.json(
       { error: "Administrator access is required." },
@@ -14,101 +72,381 @@ export async function GET() {
     );
   }
 
-  const adminRole = await prisma.adminRole.findUnique({
-    where: { userId: actorUserId },
-    select: { userId: true },
+  const search = new URL(request.url).searchParams
+    .get("q")
+    ?.trim()
+    .slice(0, 100) ?? "";
+  const fundingData = await Promise.all([
+    prisma.branchCashAccount.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, currency: true, balance: true },
+    }),
+    prisma.ledgerTransaction.findMany({
+      where: { type: { in: branchFundingTypes } },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      select: {
+        id: true,
+        type: true,
+        reason: true,
+        createdAt: true,
+        adminActorUserId: true,
+        entries: {
+          select: {
+            direction: true,
+            amount: true,
+            account: {
+              select: {
+                id: true,
+                accountNumber: true,
+                currency: true,
+                userId: true,
+                user: { select: { firstName: true, lastName: true } },
+              },
+            },
+            branchCashAccount: {
+              select: { id: true, name: true, currency: true },
+            },
+          },
+        },
+      },
+    }),
+  ]).catch((error: unknown) => {
+    if (isFundingSchemaNotReady(error)) return null;
+    throw error;
   });
+  if (!fundingData) return fundingSchemaNotReadyResponse();
+  const [branches, transactions] = fundingData;
 
-  if (!adminRole) {
+  let accounts: Array<{
+    id: string;
+    accountNumber: string;
+    accountType: string;
+    currency: string;
+    balance: Prisma.Decimal;
+    userId: string;
+    user: { firstName: string; lastName: string };
+  }> = [];
+  let emailRows: Array<{ id: string; email: string }> = [];
+
+  if (search.length >= 2) {
+    const emailUserIds = search.includes("@")
+      ? (
+          await prisma.$queryRaw<Array<{ id: string }>>`
+            SELECT id::text AS id
+            FROM auth.users
+            WHERE email ILIKE ${`%${search}%`}
+            LIMIT 100
+          `
+        ).map(({ id }) => id)
+      : [];
+    accounts = await prisma.account.findMany({
+      where: {
+        isDemo: false,
+        status: AccountStatus.ACTIVE,
+        verificationStatus: VerificationStatus.VERIFIED,
+        OR: [
+          { accountNumber: { contains: search } },
+          { user: { firstName: { contains: search, mode: "insensitive" } } },
+          { user: { lastName: { contains: search, mode: "insensitive" } } },
+          ...(emailUserIds.length > 0
+            ? [{ userId: { in: emailUserIds } }]
+            : []),
+        ],
+      },
+      orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
+      take: 50,
+      select: {
+        id: true,
+        accountNumber: true,
+        accountType: true,
+        currency: true,
+        balance: true,
+        userId: true,
+        user: { select: { firstName: true, lastName: true } },
+      },
+    });
+    const accountUserIds = [...new Set(accounts.map(({ userId }) => userId))];
+    emailRows =
+      accountUserIds.length > 0
+        ? await prisma.$queryRaw<Array<{ id: string; email: string }>>`
+            SELECT id::text AS id, email
+            FROM auth.users
+            WHERE id::text IN (${Prisma.join(accountUserIds)})
+          `
+        : [];
+  }
+
+  const actorIds = [
+    ...new Set(
+      transactions
+        .map(({ adminActorUserId }) => adminActorUserId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const actorEmailRows =
+    actorIds.length > 0
+      ? await prisma.$queryRaw<Array<{ id: string; email: string }>>`
+          SELECT id::text AS id, email
+          FROM auth.users
+          WHERE id::text IN (${Prisma.join(actorIds)})
+        `
+      : [];
+  const emailById = new Map(
+    [...emailRows, ...actorEmailRows].map(({ id, email }) => [id, email]),
+  );
+
+  return Response.json(
+    {
+      branches: branches.map((branch) => ({
+        ...branch,
+        currency: branch.currency.trim(),
+        balance: branch.balance.toString(),
+      })),
+      accounts: accounts.map((account) => ({
+        id: account.id,
+        accountNumberLastFour: account.accountNumber.slice(-4),
+        accountType: account.accountType,
+        currency: account.currency.trim(),
+        balance: account.balance.toString(),
+        userName: `${account.user.firstName} ${account.user.lastName}`,
+        userEmail: emailById.get(account.userId) ?? null,
+      })),
+      transactions: transactions.map((transaction) => ({
+        id: transaction.id,
+        type: transaction.type,
+        reason: transaction.reason,
+        createdAt: transaction.createdAt.toISOString(),
+        adminActorEmail: transaction.adminActorUserId
+          ? (emailById.get(transaction.adminActorUserId) ?? null)
+          : null,
+        entries: transaction.entries.map((entry) => ({
+          direction: entry.direction,
+          amount: entry.amount.toString(),
+          account: entry.account
+            ? {
+                accountNumberLastFour: entry.account.accountNumber.slice(-4),
+                currency: entry.account.currency.trim(),
+                userName: `${entry.account.user.firstName} ${entry.account.user.lastName}`,
+              }
+            : null,
+          branch: entry.branchCashAccount
+            ? {
+                name: entry.branchCashAccount.name,
+                currency: entry.branchCashAccount.currency.trim(),
+              }
+            : null,
+        })),
+      })),
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+
+export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return Response.json({ error: "Forbidden." }, { status: 403 });
+  }
+
+  const actorUserId = await getAdminActorId();
+  if (!actorUserId) {
     return Response.json(
       { error: "Administrator access is required." },
       { status: 401 },
     );
   }
 
-  const transactions = await prisma.ledgerTransaction.findMany({
-    where: { entries: { some: { account: { isDemo: true } } } },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-    select: {
-      id: true,
-      type: true,
-      initiatedByUserId: true,
-      adminActorUserId: true,
-      reason: true,
-      createdAt: true,
-      adjustmentNotification: {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return Response.json({ error: "Invalid request body." }, { status: 400 });
+    }
+    throw error;
+  }
+
+  if (!isRecord(body)) {
+    return Response.json({ error: "Invalid funding transaction." }, { status: 400 });
+  }
+
+  const accountId = body.accountId;
+  const branchCashAccountId = body.branchCashAccountId;
+  const direction = body.direction;
+  const amount = parseAmount(body.amount);
+  const reason =
+    typeof body.description === "string" ? body.description.trim() : "";
+
+  if (
+    typeof accountId !== "string" ||
+    !uuidPattern.test(accountId) ||
+    typeof branchCashAccountId !== "string" ||
+    !uuidPattern.test(branchCashAccountId) ||
+    (direction !== "CREDIT" && direction !== "DEBIT") ||
+    !amount ||
+    reason.length < 8 ||
+    reason.length > 500
+  ) {
+    return Response.json(
+      { error: "Provide a verified account, branch, direction, valid amount, and description of 8 to 500 characters." },
+      { status: 400 },
+    );
+  }
+
+  const result = await prisma.$transaction(async (transaction) => {
+    const [account, branch] = await Promise.all([
+      transaction.account.findUnique({
+        where: { id: accountId },
         select: {
           id: true,
+          userId: true,
+          accountNumber: true,
+          currency: true,
+          balance: true,
           status: true,
-          failureMessage: true,
+          verificationStatus: true,
+          isDemo: true,
         },
+      }),
+      transaction.branchCashAccount.findUnique({
+        where: { id: branchCashAccountId },
+        select: { id: true, name: true, currency: true, balance: true },
+      }),
+    ]);
+
+    if (
+      !account ||
+      account.isDemo ||
+      account.status !== AccountStatus.ACTIVE ||
+      account.verificationStatus !== VerificationStatus.VERIFIED
+    ) {
+      return { error: "Only active, verified non-demo accounts can be processed." };
+    }
+    if (!branch) {
+      return { error: "The selected branch cash account is unavailable." };
+    }
+    if (account.currency.trim() !== branch.currency.trim()) {
+      return { error: "The customer account and branch must use the same currency." };
+    }
+    if (direction === "DEBIT" && account.balance.lt(amount)) {
+      return { error: "The customer account has insufficient funds." };
+    }
+    if (direction === "DEBIT" && branch.balance.lt(amount)) {
+      return { error: "The branch cash account has insufficient funds." };
+    }
+
+    const accountBalance =
+      direction === "CREDIT"
+        ? account.balance.add(amount)
+        : account.balance.sub(amount);
+    const branchBalance =
+      direction === "CREDIT"
+        ? branch.balance.add(amount)
+        : branch.balance.sub(amount);
+
+    if (accountBalance.gt(maximumBalance) || branchBalance.gt(maximumBalance)) {
+      return { error: "The resulting balance exceeds the supported account limit." };
+    }
+
+    const accountUpdate = await transaction.account.updateMany({
+      where: {
+        id: account.id,
+        balance: account.balance,
+        isDemo: false,
+        status: AccountStatus.ACTIVE,
+        verificationStatus: VerificationStatus.VERIFIED,
+        currency: account.currency,
       },
-      entries: {
-        where: { account: { isDemo: true } },
-        select: {
-          direction: true,
-          amount: true,
-          account: {
-            select: {
-              id: true,
-              accountNumber: true,
-              currency: true,
-              balance: true,
-              userId: true,
-              user: { select: { firstName: true, lastName: true } },
+      data: { balance: accountBalance },
+    });
+    if (accountUpdate.count !== 1) {
+      throw new Error("The customer account changed during processing. Refresh and retry.");
+    }
+
+    const branchUpdate = await transaction.branchCashAccount.updateMany({
+      where: {
+        id: branch.id,
+        balance: branch.balance,
+        currency: account.currency,
+      },
+      data: { balance: branchBalance },
+    });
+    if (branchUpdate.count !== 1) {
+      throw new Error("The branch cash account changed during processing. Refresh and retry.");
+    }
+
+    const customerDirection =
+      direction === "CREDIT"
+        ? LedgerEntryDirection.CREDIT
+        : LedgerEntryDirection.DEBIT;
+    const branchDirection =
+      direction === "CREDIT"
+        ? LedgerEntryDirection.DEBIT
+        : LedgerEntryDirection.CREDIT;
+    const ledgerTransaction = await transaction.ledgerTransaction.create({
+      data: {
+        id: randomUUID(),
+        type:
+          direction === "CREDIT"
+            ? LedgerTransactionType.COUNTER_DEPOSIT
+            : LedgerTransactionType.COUNTER_WITHDRAWAL,
+        adminActorUserId: actorUserId,
+        reason,
+        entries: {
+          create: [
+            {
+              accountId: account.id,
+              direction: customerDirection,
+              amount,
             },
-          },
+            {
+              branchCashAccountId: branch.id,
+              direction: branchDirection,
+              amount,
+            },
+          ],
         },
       },
-    },
+      select: { id: true },
+    });
+
+    await transaction.adminAuditLog.create({
+      data: {
+        actorUserId,
+        accountId: account.id,
+        userId: account.userId,
+        action: AdminAuditAction.BRANCH_COUNTER_TRANSACTION,
+        previousValue: account.balance.toString(),
+        newValue: accountBalance.toString(),
+        changedFields: "balance",
+        reason,
+      },
+    });
+
+    return {
+      transactionId: ledgerTransaction.id,
+      type:
+        direction === "CREDIT"
+          ? LedgerTransactionType.COUNTER_DEPOSIT
+          : LedgerTransactionType.COUNTER_WITHDRAWAL,
+      accountBalance: accountBalance.toString(),
+      branchBalance: branchBalance.toString(),
+      currency: account.currency.trim(),
+      accountNumberLastFour: account.accountNumber.slice(-4),
+      branchName: branch.name,
+    };
+  }).catch((error: unknown) => {
+    if (isFundingSchemaNotReady(error)) return { schemaNotReady: true as const };
+    throw error;
   });
 
-  const userIds = [
-    ...new Set(
-      transactions.flatMap((transaction) => [
-        transaction.initiatedByUserId,
-        transaction.adminActorUserId,
-        ...transaction.entries.map((entry) => entry.account.userId),
-      ]).filter((id): id is string => Boolean(id)),
-    ),
-  ];
-  const emailRows: EmailRow[] =
-    userIds.length > 0
-      ? await prisma.$queryRaw<Array<EmailRow>>`
-          SELECT id::text AS id, email
-          FROM auth.users
-          WHERE id::text IN (${Prisma.join(userIds)})
-        `
-      : [];
-  const emailById = new Map(emailRows.map(({ id, email }) => [id, email]));
+  if ("schemaNotReady" in result) return fundingSchemaNotReadyResponse();
+  if ("error" in result) {
+    return Response.json({ error: result.error }, { status: 400 });
+  }
 
-  return Response.json(
-    {
-      transactions: transactions.map((transaction) => ({
-        id: transaction.id,
-        type: transaction.type,
-        initiatedByEmail: transaction.initiatedByUserId
-          ? (emailById.get(transaction.initiatedByUserId) ?? null)
-          : null,
-        adminActorEmail: transaction.adminActorUserId
-          ? (emailById.get(transaction.adminActorUserId) ?? null)
-          : null,
-        reason: transaction.reason,
-        createdAt: transaction.createdAt.toISOString(),
-        notification: transaction.adjustmentNotification,
-        entries: transaction.entries.map((entry) => ({
-          direction: entry.direction,
-          amount: entry.amount.toString(),
-          accountId: entry.account.id,
-          accountNumberLastFour: entry.account.accountNumber.slice(-4),
-          currency: entry.account.currency,
-          balance: entry.account.balance.toString(),
-          userName: `${entry.account.user.firstName} ${entry.account.user.lastName}`,
-          userEmail: emailById.get(entry.account.userId) ?? null,
-        })),
-      })),
-    },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return Response.json(result, {
+    status: 201,
+    headers: { "Cache-Control": "no-store" },
+  });
 }

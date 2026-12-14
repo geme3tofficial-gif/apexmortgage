@@ -76,7 +76,9 @@ export async function POST(
 
   if (
     notification.ledgerTransaction.type !== LedgerTransactionType.ADMIN_ADJUSTMENT ||
-    notification.ledgerTransaction.entries.some(({ account }) => !account.isDemo)
+    notification.ledgerTransaction.entries.some(
+      ({ account }) => !account || !account.isDemo,
+    )
   ) {
     return Response.json(
       { error: "Only demo adjustment notifications can be retried." },
