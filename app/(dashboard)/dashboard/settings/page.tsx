@@ -126,6 +126,7 @@ export default function SettingsPage() {
       setProfileImageFile(null);
       form.reset();
       setMessage(result.warning ?? "Your profile picture has been updated.");
+      window.dispatchEvent(new Event("dashboard:profile-image-updated"));
     } catch (actionError) {
       setError(
         actionError instanceof Error
@@ -160,6 +161,7 @@ export default function SettingsPage() {
       setProfileImageUrl(null);
       setProfileImageFile(null);
       setMessage(result.warning ?? "Your profile picture has been removed.");
+      window.dispatchEvent(new Event("dashboard:profile-image-updated"));
     } catch (actionError) {
       setError(
         actionError instanceof Error

@@ -1,4 +1,5 @@
 import { connection, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 import { getSiteOrigin } from "@/lib/supabase/site-url";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -16,13 +17,32 @@ export async function GET(request: Request) {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
-  if (error || !data.session) {
+  if (error || !data.session || !data.user) {
     console.error("Supabase email confirmation failed.", {
       errorCode: error?.code ?? "missing_session",
       status: error?.status ?? null,
     });
     return NextResponse.redirect(
       new URL("/login?confirmation=failed", siteOrigin),
+    );
+  }
+
+  const profile = await prisma.user.findUnique({
+    where: { id: data.user.id },
+    select: { id: true },
+  });
+
+  if (!profile) {
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) {
+      console.error("Could not sign out an email-confirmed user without a profile.", {
+        errorCode: signOutError.code ?? "unknown",
+        status: signOutError.status ?? null,
+      });
+    }
+
+    return NextResponse.redirect(
+      new URL("/login?confirmation=profile_missing", siteOrigin),
     );
   }
 

@@ -82,12 +82,14 @@ export async function PATCH(
 
   const status = body.status;
   const verificationStatus = body.verificationStatus;
+  const transferAccess = body.transferAccess;
   const transferSuspended = body.transferSuspended;
   const reasonValue = body.reason;
 
   if (
     !isAccountStatus(status) ||
     !isVerificationStatus(verificationStatus) ||
+    (transferAccess !== undefined && typeof transferAccess !== "boolean") ||
     (transferSuspended !== undefined && typeof transferSuspended !== "boolean") ||
     typeof reasonValue !== "string" ||
     reasonValue.trim().length < 8 ||
@@ -107,12 +109,13 @@ export async function PATCH(
       select: {
         status: true,
         verificationStatus: true,
+        transferAccess: true,
         transferSuspended: true,
       },
     });
 
     if (!current) {
-      return false;
+      return "NOT_FOUND" as const;
     }
 
     const statusChanged = current.status !== status;
@@ -123,9 +126,31 @@ export async function PATCH(
         : current.transferSuspended;
     const suspensionChanged =
       current.transferSuspended !== transferSuspensionValue;
+    const canEnableTransferAccess =
+      status === AccountStatus.ACTIVE &&
+      verificationStatus === VerificationStatus.VERIFIED &&
+      !transferSuspensionValue;
+    const explicitEnableRequested =
+      transferAccess === true && !current.transferAccess;
 
-    if (!statusChanged && !verificationChanged && !suspensionChanged) {
-      return true;
+    if (explicitEnableRequested && !canEnableTransferAccess) {
+      return "INELIGIBLE" as const;
+    }
+
+    const transferAccessValue =
+      transferAccess === false
+        ? false
+        : canEnableTransferAccess && (transferAccess ?? current.transferAccess);
+    const transferAccessChanged =
+      current.transferAccess !== transferAccessValue;
+
+    if (
+      !statusChanged &&
+      !verificationChanged &&
+      !suspensionChanged &&
+      !transferAccessChanged
+    ) {
+      return "UPDATED" as const;
     }
 
     const updateData: Prisma.AccountUpdateManyMutationInput = {};
@@ -169,11 +194,25 @@ export async function PATCH(
       });
     }
 
+    if (transferAccessChanged) {
+      updateData.transferAccess = transferAccessValue;
+      auditEntries.push({
+        actorUserId,
+        accountId,
+        action: "TRANSFER_ACCESS_CHANGED",
+        previousValue: current.transferAccess ? "ENABLED" : "DISABLED",
+        newValue: transferAccessValue ? "ENABLED" : "DISABLED",
+        changedFields: "transferAccess",
+        reason,
+      });
+    }
+
     const updated = await transaction.account.updateMany({
       where: {
         id: accountId,
         status: current.status,
         verificationStatus: current.verificationStatus,
+        transferAccess: current.transferAccess,
         transferSuspended: current.transferSuspended,
       },
       data: updateData,
@@ -184,11 +223,21 @@ export async function PATCH(
     }
 
     await transaction.adminAuditLog.createMany({ data: auditEntries });
-    return true;
+    return "UPDATED" as const;
   });
 
-  if (!updatedAccount) {
+  if (updatedAccount === "NOT_FOUND") {
     return Response.json({ error: "Account not found." }, { status: 404 });
+  }
+
+  if (updatedAccount === "INELIGIBLE") {
+    return Response.json(
+      {
+        error:
+          "Transfer access can only be enabled for an active, verified account with no outgoing-transfer suspension.",
+      },
+      { status: 400 },
+    );
   }
 
   return Response.json({ success: true }, { headers: { "Cache-Control": "no-store" } });

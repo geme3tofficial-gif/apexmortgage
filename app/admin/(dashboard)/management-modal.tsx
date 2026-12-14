@@ -258,6 +258,7 @@ export default function ManagementModal({
           body: JSON.stringify({
             status: form.get("status"),
             verificationStatus: form.get("verificationStatus"),
+            transferAccess: form.get("transferAccess") === "on",
             transferSuspended: form.get("transferSuspended") === "on",
             reason: form.get("reason"),
           }),
@@ -610,7 +611,8 @@ export default function ManagementModal({
                   <h3>Accounts and review controls</h3>
                   <p>
                     Balance credits and debits are demo-only, reason-required,
-                    and emailed to the user.
+                    and emailed to the user. Enabling transfer access does not
+                    enable real-money transfers in production.
                   </p>
                 </div>
               </div>
@@ -724,7 +726,7 @@ export default function ManagementModal({
                       </dl>
                       <form
                         className={styles.reviewForm}
-                        key={`${account.id}-${account.status}-${account.verificationStatus}-${account.transferSuspended}`}
+                        key={`${account.id}-${account.status}-${account.verificationStatus}-${account.transferAccess}-${account.transferSuspended}`}
                         onSubmit={(event) => void reviewAccount(event, account)}
                       >
                         <label>
@@ -746,14 +748,24 @@ export default function ManagementModal({
                             <option value="REJECTED">Rejected</option>
                           </select>
                         </label>
-                        <label className={styles.reviewToggle}>
-                          <input
-                            defaultChecked={account.transferSuspended}
-                            name="transferSuspended"
-                            type="checkbox"
-                          />
-                          <span>Suspend outgoing transfers for this account</span>
-                        </label>
+                        <div className={styles.reviewToggleGroup}>
+                          <label className={styles.reviewToggle}>
+                            <input
+                              defaultChecked={account.transferAccess}
+                              name="transferAccess"
+                              type="checkbox"
+                            />
+                            <span>Enable transfer access</span>
+                          </label>
+                          <label className={styles.reviewToggle}>
+                            <input
+                              defaultChecked={account.transferSuspended}
+                              name="transferSuspended"
+                              type="checkbox"
+                            />
+                            <span>Suspend outgoing transfers</span>
+                          </label>
+                        </div>
                         <label className={styles.reasonField}>
                           <span>Review reason</span>
                           <input

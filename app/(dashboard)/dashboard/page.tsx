@@ -64,7 +64,19 @@ export default function CustomerDashboardPage() {
       router.replace("/login");
       return;
     }
-    if (!response.ok) throw new Error("Could not load your account dashboard.");
+    if (!response.ok) {
+      const result = (await response.json().catch(() => null)) as
+        | { code?: string; error?: string }
+        | null;
+      if (result?.code === "PROFILE_NOT_FOUND") {
+        router.replace("/login?confirmation=profile_missing");
+        return;
+      }
+      throw new Error(
+        result?.error ??
+          `Could not load your account dashboard (HTTP ${response.status}).`,
+      );
+    }
     setData((await response.json()) as DashboardData);
     setError("");
   }, [router]);
@@ -72,8 +84,14 @@ export default function CustomerDashboardPage() {
   useEffect(() => {
     let active = true;
     const refresh = () => {
-      loadDashboard().catch(() => {
-        if (active) setError("Could not load your account dashboard. Try again.");
+      loadDashboard().catch((loadError: unknown) => {
+        if (active) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Could not load your account dashboard. Try again.",
+          );
+        }
       });
     };
 
@@ -144,7 +162,15 @@ export default function CustomerDashboardPage() {
             <p className={styles.alert} role="alert">{error}</p>
           <button
             className={styles.buttonPrimary}
-            onClick={() => void loadDashboard()}
+              onClick={() => {
+                loadDashboard().catch((loadError: unknown) => {
+                  setError(
+                    loadError instanceof Error
+                      ? loadError.message
+                      : "Could not load your account dashboard. Try again.",
+                  );
+                });
+              }}
             type="button"
           >
             Retry

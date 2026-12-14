@@ -76,6 +76,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const pathname = usePathname();
   const router = useRouter();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [recipientsLoading, setRecipientsLoading] = useState(false);
   const [modal, setModal] = useState<"funding" | "transfer" | "support" | null>(null);
@@ -95,7 +96,19 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       router.replace("/login");
       return;
     }
-    if (!response.ok) throw new Error("Could not load your account details.");
+    if (!response.ok) {
+      const result = (await response.json().catch(() => null)) as
+        | { code?: string; error?: string }
+        | null;
+      if (result?.code === "PROFILE_NOT_FOUND") {
+        router.replace("/login?confirmation=profile_missing");
+        return;
+      }
+      throw new Error(
+        result?.error ??
+          `Could not load your account details (HTTP ${response.status}).`,
+      );
+    }
     setSummary((await response.json()) as DashboardSummary);
   }, [router]);
 
@@ -131,8 +144,14 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   useEffect(() => {
     let active = true;
     const refresh = () => {
-      loadSummary().catch(() => {
-        if (active) setError("Could not load your account details. Refresh and try again.");
+      loadSummary().catch((loadError: unknown) => {
+        if (active) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Could not load your account details. Refresh and try again.",
+          );
+        }
       });
     };
     refresh();
@@ -140,6 +159,41 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       active = false;
     };
   }, [loadSummary]);
+
+  useEffect(() => {
+    let active = true;
+    const loadProfileImage = async () => {
+      try {
+        const response = await fetch("/api/account/settings/profile-image", {
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          if (active) setProfileImageUrl(null);
+          return;
+        }
+
+        const result = (await response.json()) as {
+          imageUrl?: string | null;
+        };
+        if (active) setProfileImageUrl(result.imageUrl ?? null);
+      } catch {
+        if (active) setProfileImageUrl(null);
+      }
+    };
+
+    const handleProfileImageUpdate = () => {
+      void loadProfileImage();
+    };
+    void loadProfileImage();
+    window.addEventListener("dashboard:profile-image-updated", handleProfileImageUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(
+        "dashboard:profile-image-updated",
+        handleProfileImageUpdate,
+      );
+    };
+  }, []);
 
   useEffect(() => {
     function handleOpenModal(event: Event) {
@@ -387,7 +441,20 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                 onClick={() => setProfileMenuPath(menuOpen ? null : pathname)}
                 type="button"
               >
-                <span className={styles.profileAvatar}>{initials}</span>
+                <span className={styles.profileAvatar}>
+                  {profileImageUrl ? (
+                    <Image
+                      alt={`${summary?.user.firstName ?? "User"}'s profile picture`}
+                      className={styles.profileAvatarImage}
+                      height={36}
+                      src={profileImageUrl}
+                      unoptimized
+                      width={36}
+                    />
+                  ) : (
+                    initials
+                  )}
+                </span>
               </button>
               {menuOpen && (
                 <div className={styles.profileMenu} role="menu">

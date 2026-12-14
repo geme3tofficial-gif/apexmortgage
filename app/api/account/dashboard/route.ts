@@ -1,98 +1,116 @@
+import { unstable_rethrow } from "next/navigation";
 import { getAuthenticatedUserId } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
 import { isDemoModeEnabled } from "@/lib/security/demo-mode";
 
-export async function GET() {
-  const userId = await getAuthenticatedUserId();
-
-  if (!userId) {
-    return Response.json({ error: "Sign in is required." }, { status: 401 });
+function getErrorDetails(error: unknown) {
+  if (!(error instanceof Error)) {
+    return { errorName: "UnknownError" };
   }
 
-  const firstMonth = new Date();
-  firstMonth.setUTCDate(1);
-  firstMonth.setUTCHours(0, 0, 0, 0);
-  firstMonth.setUTCMonth(firstMonth.getUTCMonth() - 5);
+  return {
+    errorName: error.name,
+    errorCode:
+      "code" in error && typeof error.code === "string" ? error.code : undefined,
+  };
+}
 
-  const [user, security, transactions, spendingRows] = await prisma.$transaction([
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        loginId: true,
-        firstName: true,
-        lastName: true,
-        accounts: {
-          orderBy: { createdAt: "asc" },
-          select: {
-            id: true,
-            accountNumber: true,
-            accountType: true,
-            currency: true,
-            balance: true,
-            spendingLimit: true,
-            rewardPoints: true,
-            homeLoanBalance: true,
-            cashCardBalance: true,
-            autoLoanBalance: true,
-            spent: true,
-            percentUsage: true,
-            status: true,
-            verificationStatus: true,
-            transferAccess: true,
-            transferSuspended: true,
-            isDemo: true,
-          },
-        },
-      },
-    }),
-    prisma.userSecurity.findUnique({
-      where: { userId },
-      select: { lockedAt: true, lockReason: true },
-    }),
-    prisma.ledgerTransaction.findMany({
-      where: { entries: { some: { account: { userId } } } },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-      select: {
-        id: true,
-        type: true,
-        reason: true,
-        createdAt: true,
-        entries: {
-          where: { account: { userId } },
-          select: {
-            direction: true,
-            amount: true,
-            account: {
-              select: { accountNumber: true, currency: true },
+export async function GET() {
+  try {
+    const userId = await getAuthenticatedUserId();
+
+    if (!userId) {
+      return Response.json({ error: "Sign in is required." }, { status: 401 });
+    }
+
+    const firstMonth = new Date();
+    firstMonth.setUTCDate(1);
+    firstMonth.setUTCHours(0, 0, 0, 0);
+    firstMonth.setUTCMonth(firstMonth.getUTCMonth() - 5);
+
+    const [user, security, transactions, spendingRows] = await prisma.$transaction([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          loginId: true,
+          firstName: true,
+          lastName: true,
+          accounts: {
+            orderBy: { createdAt: "asc" },
+            select: {
+              id: true,
+              accountNumber: true,
+              accountType: true,
+              currency: true,
+              balance: true,
+              spendingLimit: true,
+              rewardPoints: true,
+              homeLoanBalance: true,
+              cashCardBalance: true,
+              autoLoanBalance: true,
+              spent: true,
+              percentUsage: true,
+              status: true,
+              verificationStatus: true,
+              transferAccess: true,
+              transferSuspended: true,
+              isDemo: true,
             },
           },
         },
-      },
-    }),
-    prisma.$queryRaw<Array<{ month: Date; currency: string; amount: string }>>`
-      SELECT date_trunc('month', entries.created_at) AS month,
-             accounts.currency AS currency,
-             SUM(entries.amount)::text AS amount
-      FROM ledger_entries AS entries
-      INNER JOIN accounts ON accounts.id = entries.account_id
-      WHERE accounts.user_id = ${userId}::uuid
-        AND entries.direction = 'DEBIT'
-        AND entries.created_at >= ${firstMonth}
-      GROUP BY date_trunc('month', entries.created_at), accounts.currency
-      ORDER BY month ASC
-    `,
-  ]);
+      }),
+      prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { lockedAt: true, lockReason: true },
+      }),
+      prisma.ledgerTransaction.findMany({
+        where: { entries: { some: { account: { userId } } } },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        select: {
+          id: true,
+          type: true,
+          reason: true,
+          createdAt: true,
+          entries: {
+            where: { account: { userId } },
+            select: {
+              direction: true,
+              amount: true,
+              account: {
+                select: { accountNumber: true, currency: true },
+              },
+            },
+          },
+        },
+      }),
+      prisma.$queryRaw<Array<{ month: Date; currency: string; amount: string }>>`
+        SELECT date_trunc('month', entries.created_at) AS month,
+               accounts.currency AS currency,
+               SUM(entries.amount)::text AS amount
+        FROM ledger_entries AS entries
+        INNER JOIN accounts ON accounts.id = entries.account_id
+        WHERE accounts.user_id = ${userId}::uuid
+          AND entries.direction = 'DEBIT'
+          AND entries.created_at >= ${firstMonth}
+        GROUP BY date_trunc('month', entries.created_at), accounts.currency
+        ORDER BY month ASC
+      `,
+    ]);
 
-  if (!user) {
+    if (!user) {
+      return Response.json(
+        {
+          code: "PROFILE_NOT_FOUND",
+          error:
+            "Your sign-in is valid, but the banking profile linked to it was not found. Contact support before trying to register again.",
+        },
+        { status: 404 },
+      );
+    }
+
     return Response.json(
-      { error: "The signed-in user profile is not available." },
-      { status: 404 },
-    );
-  }
-
-  return Response.json(
-    {
+      {
       user: {
         loginId: user.loginId,
         firstName: user.firstName,
@@ -167,7 +185,15 @@ export async function GET() {
         currency: row.currency.trim(),
         amount: row.amount,
       })),
-    },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Could not load the account dashboard.", getErrorDetails(error));
+    return Response.json(
+      { error: "Could not load your account dashboard. Please retry." },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
+    );
+  }
 }

@@ -1,0 +1,1 @@
+ALTER TYPE "admin_audit_action" ADD VALUE 'TRANSFER_ACCESS_CHANGED';

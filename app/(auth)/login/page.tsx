@@ -15,9 +15,11 @@ async function LoginForm({
   return (
     <AuthForm
       initialMessage={
-        confirmation === "failed"
-          ? "This email confirmation link could not be completed. It may have expired; contact support for help."
-          : undefined
+        confirmation === "profile_missing"
+          ? "Your email was confirmed, but your banking profile was not completed. Contact support to restore access; do not share your password."
+          : confirmation === "failed"
+            ? "This email confirmation link could not be completed. It may have expired; contact support for help."
+            : undefined
       }
       mode="login"
     />

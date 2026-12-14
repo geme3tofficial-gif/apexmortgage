@@ -1310,6 +1310,7 @@ a {
     background-color 140ms ease,
     border-color 140ms ease,
     box-shadow 140ms ease;
+  width: min(100%, 440px);
 }
 
 .register-profile-image label.register-profile-image-control:hover {

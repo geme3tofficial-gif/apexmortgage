@@ -74,34 +74,21 @@ export default function PasswordResetForm() {
     });
     const supabase = createSupabaseBrowserClient();
     let recoveryEventReceived = false;
-    let recoveryEventTimeout: number | undefined;
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY" && session) {
-        recoveryEventReceived = true;
-        setErrorMessage("");
-        setView("update");
+    const recoveryEventTimeout = window.setTimeout(() => {
+      if (active && !recoveryEventReceived) {
+        setView("invalid");
+        setErrorMessage(
+          "This password reset link is invalid or has expired. Request a new one to continue.",
+        );
       }
-    });
+    }, 5000);
 
-    void supabase.auth
-      .getSession()
-      .then(({ data: { session }, error }) => {
-        if (!active) {
-          return;
-        }
+    const verifyRecoveryUser = async () => {
+      try {
+        const { data, error } = await supabase.auth.getUser();
+        if (!active) return;
 
-        if (
-          recoveryEventReceived ||
-          (hasRecoveryToken && session?.access_token === recoveryToken)
-        ) {
-          setView("update");
-          return;
-        }
-
-        if (error) {
+        if (error || !data.user) {
           setView("invalid");
           setErrorMessage(
             "This password reset link is invalid or has expired. Request a new one to continue.",
@@ -109,31 +96,29 @@ export default function PasswordResetForm() {
           return;
         }
 
-        if (hasRecoveryCode) {
-          recoveryEventTimeout = window.setTimeout(() => {
-            if (active && !recoveryEventReceived) {
-              setView("invalid");
-              setErrorMessage(
-                "This password reset link is invalid or has expired. Request a new one to continue.",
-              );
-            }
-          }, 500);
-          return;
-        }
-
-        setView("invalid");
-        setErrorMessage(
-          "This password reset link is invalid or has expired. Request a new one to continue.",
-        );
-      })
-      .catch(() => {
+        setErrorMessage("");
+        setView("update");
+      } catch {
         if (active) {
           setView("invalid");
           setErrorMessage(
             "This password reset link is invalid or has expired. Request a new one to continue.",
           );
         }
-      });
+      }
+    };
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        recoveryEventReceived = true;
+        if (recoveryEventTimeout !== undefined) {
+          window.clearTimeout(recoveryEventTimeout);
+        }
+        void Promise.resolve().then(verifyRecoveryUser);
+      }
+    });
 
     return () => {
       active = false;

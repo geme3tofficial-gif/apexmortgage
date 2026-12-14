@@ -534,29 +534,23 @@ export default function AuthForm({
                     >
                       <svg
                         fill="none"
-                        height="28"
+                        height="30"
                         viewBox="0 0 24 24"
-                        width="28"
+                        width="30"
                       >
                         <path
-                          d="M4 8h3l1.5-2h7L17 8h3a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8Z"
+                          d="M6 2.75h7l5 5V21.25H6a1.25 1.25 0 0 1-1.25-1.25V4A1.25 1.25 0 0 1 6 2.75Z"
                           stroke="currentColor"
                           strokeLinecap="round"
                           strokeLinejoin="round"
                           strokeWidth="1.6"
                         />
-                        <circle
-                          cx="12"
-                          cy="13.5"
-                          r="3"
-                          stroke="currentColor"
-                          strokeWidth="1.6"
-                        />
                         <path
-                          d="M18 11h.01"
+                          d="M13 3v5h5M7.5 17.5l2.4-2.6 1.8 1.8 1.4-1.4 3.4 3.2H7.5Z"
                           stroke="currentColor"
                           strokeLinecap="round"
-                          strokeWidth="2.5"
+                          strokeLinejoin="round"
+                          strokeWidth="1.6"
                         />
                       </svg>
                     </span>

@@ -115,7 +115,6 @@
 .navLinkActive,
 .navLink:focus-visible {
   background: var(--navy);
-  box-shadow: inset 3px 0 var(--gold);
   color: #fff;
 }
 
@@ -276,6 +275,13 @@
   height: 36px;
   justify-content: center;
   width: 36px;
+}
+
+.profileAvatarImage {
+  border-radius: inherit;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
 }
 
 .profileMenu {
