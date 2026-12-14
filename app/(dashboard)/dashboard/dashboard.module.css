@@ -706,6 +706,83 @@
   gap: 12px;
 }
 
+.profileImageUploadControl {
+  align-items: center;
+  background: var(--navy);
+  border: 2px dashed #8ca4c1;
+  border-radius: 12px;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  gap: 14px;
+  min-height: 82px;
+  padding: 14px 16px;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.profileImageUploadControl:hover {
+  background: #1b416f;
+  border-color: var(--gold);
+}
+
+.profileImageUploadControl:focus-within {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgb(200 162 83 / 24%);
+  outline: 2px solid transparent;
+}
+
+.profileImageUploadControl[aria-disabled="true"] {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.profileImageInput {
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.profileImageUploadIcon {
+  align-items: center;
+  background: rgb(255 255 255 / 12%);
+  border-radius: 10px;
+  color: #fff;
+  display: flex;
+  flex: 0 0 46px;
+  height: 46px;
+  justify-content: center;
+}
+
+.profileImageUploadCopy {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+}
+
+.profileImageUploadCopy strong {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.profileImageUploadCopy span {
+  color: #d7e2ee;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.profileImageUploadArrow {
+  color: #fff;
+  flex: 0 0 auto;
+}
+
 .profileImageHelp {
   color: var(--muted);
   font-size: 12px;
@@ -751,6 +828,60 @@
 
 .dataRow time {
   white-space: nowrap;
+}
+
+.accountManagementRow {
+  align-items: center;
+  border-bottom: 1px solid #edf2f6;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, auto) minmax(0, 1fr);
+  padding: 15px 0;
+}
+
+.accountManagementRow:last-child {
+  border-bottom: 0;
+}
+
+.accountManagementRow > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.accountManagementRow > div:first-child strong,
+.accountManagementRow > strong {
+  color: var(--navy);
+  font-size: 13px;
+}
+
+.accountManagementRow small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.accountManagementStatus {
+  align-items: flex-end;
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+}
+
+.accountOpeningNotice {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 15px 0;
+}
+
+.accountOpeningForm {
+  align-items: end;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+
+.accountOpeningForm > button {
+  min-height: 43px;
 }
 
 .pill {
@@ -2089,6 +2220,24 @@
 }
 
 @media (max-width: 760px) {
+  .accountManagementRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .accountManagementStatus {
+    align-items: flex-start;
+    grid-column: 1 / -1;
+    justify-items: start;
+  }
+
+  .accountOpeningForm {
+    grid-template-columns: 1fr;
+  }
+
+  .accountOpeningForm > button {
+    width: 100%;
+  }
+
   .overviewWelcome {
     align-items: flex-start;
     flex-direction: column;

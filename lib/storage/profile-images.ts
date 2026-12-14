@@ -11,6 +11,55 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 export const PROFILE_IMAGE_BUCKET = "profile-images";
 const signedUrlLifetimeSeconds = 60 * 60;
 
+function hasStorageStatus(
+  error: { status?: number; statusCode?: string },
+  expectedStatus: number,
+) {
+  return (
+    error.status === expectedStatus ||
+    error.statusCode === String(expectedStatus)
+  );
+}
+
+export function getProfileImageErrorDetails(error: unknown) {
+  if (!(error instanceof Error)) {
+    return { errorName: "UnknownError" };
+  }
+
+  const details: {
+    errorName: string;
+    errorMessage: string;
+    causeName?: string;
+    causeMessage?: string;
+    causeStatus?: number;
+    causeStatusCode?: string;
+    causeCode?: string;
+  } = {
+    errorName: error.name,
+    errorMessage: error.message,
+  };
+
+  if (error.cause instanceof Error) {
+    details.causeName = error.cause.name;
+    details.causeMessage = error.cause.message;
+
+    if ("status" in error.cause && typeof error.cause.status === "number") {
+      details.causeStatus = error.cause.status;
+    }
+    if (
+      "statusCode" in error.cause &&
+      typeof error.cause.statusCode === "string"
+    ) {
+      details.causeStatusCode = error.cause.statusCode;
+    }
+    if ("code" in error.cause && typeof error.cause.code === "string") {
+      details.causeCode = error.cause.code;
+    }
+  }
+
+  return details;
+}
+
 function isOwnedProfileImagePath(path: string, userId: string) {
   return path.startsWith(`${userId}/`) && !path.includes("..");
 }
@@ -29,7 +78,7 @@ async function ensurePrivateBucket(
     return;
   }
 
-  if (getError.status !== 404) {
+  if (!hasStorageStatus(getError, 404)) {
     throw new Error("Could not verify the profile image bucket.", {
       cause: getError,
     });
@@ -45,7 +94,7 @@ async function ensurePrivateBucket(
   );
 
   if (!createError) return;
-  if (createError.status !== 409) {
+  if (!hasStorageStatus(createError, 409)) {
     throw new Error("Could not create the private profile image bucket.", {
       cause: createError,
     });

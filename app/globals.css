@@ -1285,10 +1285,83 @@ a {
   grid-column: 1 / -1;
 }
 
-.register-profile-image small {
-  color: #6d737d;
+.register-profile-image-input {
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.register-profile-image label.register-profile-image-control {
+  align-items: center;
+  background: #112b50;
+  border: 2px dashed #8198b4;
+  border-radius: 12px;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  gap: 13px;
+  min-height: 78px;
+  padding: 13px 15px;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.register-profile-image label.register-profile-image-control:hover {
+  background: #1b416f;
+  border-color: var(--accent);
+}
+
+.register-profile-image-input:focus-visible
+  + .register-profile-image-control {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(200, 162, 83, 0.24);
+  outline: 2px solid transparent;
+}
+
+.register-profile-image-icon {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  color: #fff;
+  display: flex;
+  flex: 0 0 46px;
+  height: 46px;
+  justify-content: center;
+}
+
+.register-profile-image-copy {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+}
+
+.register-profile-image-copy strong {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.register-profile-image-copy small {
+  color: #d7e2ee;
   font-size: 11px;
   font-weight: 400;
+  line-height: 1.5;
+}
+
+.register-profile-image-browse {
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 7px;
+  color: #fff;
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 8px 10px;
 }
 
 .register-security-note {

@@ -6,6 +6,7 @@ import {
   LedgerEntryDirection,
   LedgerTransactionType,
   Prisma,
+  VerificationStatus,
 } from "@/generated/prisma/client";
 import { getAuthenticatedUserId, isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
@@ -74,6 +75,7 @@ async function createExternalDemoTransfer(
           currency: true,
           balance: true,
           status: true,
+          verificationStatus: true,
           transferAccess: true,
           transferSuspended: true,
         },
@@ -92,7 +94,11 @@ async function createExternalDemoTransfer(
       return { error: transferSuspensionMessage, code: "TRANSFER_SUSPENDED" };
     }
 
-    if (source.status !== AccountStatus.ACTIVE || !source.transferAccess) {
+    if (
+      source.status !== AccountStatus.ACTIVE ||
+      source.verificationStatus !== VerificationStatus.VERIFIED ||
+      !source.transferAccess
+    ) {
       return { error: "The source account or recipient is unavailable." };
     }
 
@@ -107,6 +113,7 @@ async function createExternalDemoTransfer(
         userId,
         balance: source.balance,
         status: AccountStatus.ACTIVE,
+        verificationStatus: VerificationStatus.VERIFIED,
         transferAccess: true,
         transferSuspended: false,
       },
@@ -241,6 +248,7 @@ export async function POST(request: Request) {
         currency: true,
         balance: true,
         status: true,
+        verificationStatus: true,
         transferAccess: true,
         transferSuspended: true,
       },
@@ -254,6 +262,7 @@ export async function POST(request: Request) {
         balance: true,
         isDemo: true,
         status: true,
+        verificationStatus: true,
         transferAccess: true,
       },
     });
@@ -266,13 +275,18 @@ export async function POST(request: Request) {
       return { error: transferSuspensionMessage, code: "TRANSFER_SUSPENDED" };
     }
 
-    if (source.status !== AccountStatus.ACTIVE || !source.transferAccess) {
+    if (
+      source.status !== AccountStatus.ACTIVE ||
+      source.verificationStatus !== VerificationStatus.VERIFIED ||
+      !source.transferAccess
+    ) {
       return { error: "The source or destination account is unavailable." };
     }
 
     if (
       !destination.isDemo ||
       destination.status !== AccountStatus.ACTIVE ||
+      destination.verificationStatus !== VerificationStatus.VERIFIED ||
       !destination.transferAccess ||
       source.currency !== destination.currency ||
       source.id === destination.id
@@ -291,6 +305,7 @@ export async function POST(request: Request) {
         id: source.id,
         balance: source.balance,
         status: AccountStatus.ACTIVE,
+        verificationStatus: VerificationStatus.VERIFIED,
         transferAccess: true,
         transferSuspended: false,
       },
@@ -306,6 +321,7 @@ export async function POST(request: Request) {
         id: destination.id,
         balance: destination.balance,
         status: AccountStatus.ACTIVE,
+        verificationStatus: VerificationStatus.VERIFIED,
         transferAccess: true,
       },
       data: { balance: destinationBalance },

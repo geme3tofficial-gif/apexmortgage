@@ -108,6 +108,7 @@ export async function GET() {
           (account) =>
             account.isDemo &&
             account.status === "ACTIVE" &&
+            account.verificationStatus === "VERIFIED" &&
             account.transferAccess,
         ),
       accounts: user.accounts.map(

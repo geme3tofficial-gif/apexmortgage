@@ -333,30 +333,36 @@ export default function CustomerDashboardPage() {
         </div>
       </section>
 
-      {data.accounts.length > 1 && (
-        <section aria-labelledby="other-accounts-title" className={styles.overviewPanel}>
+      <section aria-labelledby="other-accounts-title" className={styles.overviewPanel}>
           <div className={styles.overviewPanelHeader}>
             <div>
               <p className={styles.eyebrow}>Your accounts</p>
-              <h2 id="other-accounts-title">Linked accounts</h2>
+              <h2 id="other-accounts-title">All linked accounts</h2>
             </div>
+            <Link className={styles.textLink} href="/dashboard/accounts">
+              Manage accounts
+            </Link>
           </div>
-          <div className={styles.overviewAccountList}>
-            {data.accounts
-              .filter((account) => account.id !== primaryAccount?.id)
-              .map((account) => (
+          {data.accounts.length === 0 ? (
+            <p className={styles.emptyState}>No accounts are linked to your profile.</p>
+          ) : (
+            <div className={styles.overviewAccountList}>
+              {data.accounts.map((account) => (
                 <article className={styles.overviewAccountRow} key={account.id}>
                   <div>
                     <strong>{account.accountType.replaceAll("_", " ")} account</strong>
                     <small>•••• {account.accountNumberLastFour}</small>
+                    <small>
+                      {account.currency} · verification {account.verificationStatus.toLowerCase()}
+                    </small>
                   </div>
                   <strong>{formatMoney(Number(account.balance), account.currency)}</strong>
                   <span className={styles.badge}>{account.status.toLowerCase()}</span>
                 </article>
               ))}
-          </div>
+            </div>
+          )}
         </section>
-      )}
 
       <section aria-labelledby="activity-title" className={styles.overviewPanel}>
         <div className={styles.overviewPanelHeader}>

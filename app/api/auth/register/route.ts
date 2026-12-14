@@ -10,8 +10,10 @@ import { getProfileImageFormat } from "@/lib/profile-image";
 import { hashSecurityAnswer } from "@/lib/security/security-questions";
 import {
   deleteProfileImage,
+  getProfileImageErrorDetails,
   uploadProfileImage,
 } from "@/lib/storage/profile-images";
+import { getEmailConfirmationRedirectUrl } from "@/lib/supabase/site-url";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const currencies = new Set(["USD", "EUR", "GBP", "CAD"]);
@@ -321,7 +323,13 @@ export async function POST(request: Request) {
   let signUpResult: Awaited<ReturnType<typeof supabase.auth.signUp>>;
 
   try {
-    signUpResult = await supabase.auth.signUp({ email, password });
+    signUpResult = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        emailRedirectTo: getEmailConfirmationRedirectUrl(request),
+      },
+    });
   } catch (error) {
     console.error("Supabase sign-up request failed.", {
       errorName: getErrorName(error),
@@ -469,12 +477,12 @@ export async function POST(request: Request) {
           await deleteProfileImage(registeredUser.id, uploadedPath);
         } catch (cleanupError) {
           console.error("Could not clean up an unlinked registration image.", {
-            errorName: getErrorName(cleanupError),
+            ...getProfileImageErrorDetails(cleanupError),
           });
         }
       }
       console.error("Profile image upload failed during registration.", {
-        errorName: getErrorName(error),
+        ...getProfileImageErrorDetails(error),
       });
       profileImageWarning =
         "Your account was created, but the profile picture could not be uploaded. You can try again in Settings.";

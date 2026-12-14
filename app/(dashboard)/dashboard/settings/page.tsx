@@ -210,10 +210,14 @@ export default function SettingsPage() {
               className={styles.profileImageForm}
               onSubmit={(event) => void saveProfileImage(event)}
             >
-              <label className={styles.field}>
-                <span>Choose an image</span>
+              <label
+                className={styles.profileImageUploadControl}
+                aria-disabled={profileImageBusy}
+              >
                 <input
                   accept={PROFILE_IMAGE_CONTENT_TYPES.join(",")}
+                  className={styles.profileImageInput}
+                  disabled={profileImageBusy}
                   name="profileImage"
                   onChange={(event) => {
                     const file = event.currentTarget.files?.[0] ?? null;
@@ -228,6 +232,64 @@ export default function SettingsPage() {
                   }}
                   type="file"
                 />
+                <span
+                  aria-hidden="true"
+                  className={styles.profileImageUploadIcon}
+                >
+                  <svg
+                    fill="none"
+                    height="26"
+                    viewBox="0 0 24 24"
+                    width="26"
+                  >
+                    <path
+                      d="M4 7.5h3l1.5-2h7l1.5 2h3A1.5 1.5 0 0 1 21.5 9v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="1.7"
+                    />
+                    <circle
+                      cx="12"
+                      cy="13"
+                      r="3.25"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                    />
+                    <path
+                      d="M18 10h.01"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeWidth="2.5"
+                    />
+                  </svg>
+                </span>
+                <span className={styles.profileImageUploadCopy}>
+                  <strong>
+                    {profileImageFile?.name ?? "Upload a profile picture"}
+                  </strong>
+                  <span>
+                    {profileImageFile
+                      ? "Selected — save to apply"
+                      : "Choose an image · JPEG, PNG, or WebP · up to 4 MB"}
+                  </span>
+                </span>
+                <svg
+                  aria-hidden="true"
+                  className={styles.profileImageUploadArrow}
+                  fill="none"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  width="20"
+                >
+                  <path
+                    d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15v4h14v-4"
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="1.8"
+                  />
+                </svg>
               </label>
               <div className={styles.formActions}>
                 <button

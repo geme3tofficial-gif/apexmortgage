@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import {
   createProfileImageSignedUrl,
   deleteProfileImage,
+  getProfileImageErrorDetails,
   uploadProfileImage,
 } from "@/lib/storage/profile-images";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
@@ -47,7 +48,7 @@ export async function GET(request: Request) {
     );
   } catch (error) {
     console.error("Could not load a signed profile image URL.", {
-      errorName: getErrorName(error),
+      ...getProfileImageErrorDetails(error),
     });
     return Response.json(
       { error: "Could not load your profile picture." },
@@ -109,10 +110,13 @@ export async function POST(request: Request) {
     imageUrl = await createProfileImageSignedUrl(auth.userId, imagePath);
   } catch (error) {
     console.error("Profile image upload failed.", {
-      errorName: getErrorName(error),
+      ...getProfileImageErrorDetails(error),
     });
     return Response.json(
-      { error: "Could not upload your profile picture. Try again." },
+      {
+        error:
+          "Could not upload your profile picture. Verify the server-side Supabase key and private Storage bucket settings.",
+      },
       { status: 502 },
     );
   }

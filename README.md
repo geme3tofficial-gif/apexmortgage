@@ -8,8 +8,11 @@ The database uses Prisma ORM with Supabase PostgreSQL. Copy `.env.example` to `.
 - `DIRECT_URL` to the direct database URL for Prisma migrations. If Supabase does not support direct connections from your environment, use its session pooler URL instead.
 - `SHADOW_DATABASE_URL` optionally to a dedicated non-production Supabase project if the development database cannot create Prisma's shadow database. Never point it at production.
 - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the Supabase project API settings.
+- `SITE_URL` to the canonical app origin when it cannot be detected automatically; Vercel deployment URLs are used as a fallback.
 
 Keep `.env` and all database credentials private. The checked-in example contains placeholders only.
+
+Supabase email confirmation links return through `/auth/callback`. Add the production callback URL (for example, `https://your-domain.example/auth/callback`) to Supabase Authentication URL Configuration's redirect allow list. Set Supabase's Site URL to the production origin as a fallback.
 
 After configuring a development database and, if needed, a dedicated shadow project, run:
 

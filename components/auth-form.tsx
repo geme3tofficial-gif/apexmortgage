@@ -144,12 +144,14 @@ function latestAdultBirthDate() {
 export default function AuthForm({
   mode,
   submitLabel,
+  initialMessage,
 }: {
   mode: AuthMode;
   submitLabel?: string;
+  initialMessage?: string;
 }) {
   const router = useRouter();
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(initialMessage ?? "");
   const [loginError, setLoginError] = useState<{
     id: number;
     message: string;
@@ -504,11 +506,9 @@ export default function AuthForm({
                   />
                 </div>
                 <div className="field register-profile-image">
-                  <label htmlFor="register-profile-image">
-                    Profile picture (optional)
-                  </label>
                   <input
                     accept={PROFILE_IMAGE_CONTENT_TYPES.join(",")}
+                    className="register-profile-image-input"
                     id="register-profile-image"
                     name="profileImage"
                     onChange={(event) => {
@@ -524,8 +524,56 @@ export default function AuthForm({
                     }}
                     type="file"
                   />
-                  <small>JPEG, PNG, or WebP; maximum 4 MB.</small>
-                  {profileImage && <small>{profileImage.name}</small>}
+                  <label
+                    className="register-profile-image-control"
+                    htmlFor="register-profile-image"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="register-profile-image-icon"
+                    >
+                      <svg
+                        fill="none"
+                        height="28"
+                        viewBox="0 0 24 24"
+                        width="28"
+                      >
+                        <path
+                          d="M4 8h3l1.5-2h7L17 8h3a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9.5A1.5 1.5 0 0 1 4 8Z"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="1.6"
+                        />
+                        <circle
+                          cx="12"
+                          cy="13.5"
+                          r="3"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                        />
+                        <path
+                          d="M18 11h.01"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeWidth="2.5"
+                        />
+                      </svg>
+                    </span>
+                    <span className="register-profile-image-copy">
+                      <strong>
+                        {profileImage?.name ?? "Upload a profile picture"}
+                      </strong>
+                      <small>
+                        {profileImage
+                          ? "Selected — ready to create your account"
+                          : "Optional · JPEG, PNG, or WebP · up to 4 MB"}
+                      </small>
+                    </span>
+                    <span className="register-profile-image-browse">
+                      Choose file
+                    </span>
+                  </label>
                 </div>
               </div>
             )}

@@ -12,9 +12,11 @@ import styles from "./dashboard.module.css";
 
 type Account = {
   id: string;
+  accountNumberLastFour: string;
   accountType: string;
   currency: string;
   status: string;
+  verificationStatus: string;
   transferAccess: boolean;
   transferSuspended: boolean;
   isDemo: boolean;
@@ -53,6 +55,7 @@ type NavigationItem =
 
 const navigation: NavigationItem[] = [
   { kind: "link", href: "/dashboard", label: "Overview", section: "My account", icon: "overview" },
+  { kind: "link", href: "/dashboard/accounts", label: "Accounts", icon: "accounts" },
   { kind: "link", href: "/dashboard/transactions", label: "Transactions", icon: "transactions" },
   { kind: "link", href: "/dashboard/recipients", label: "Recipients", icon: "recipients" },
   { kind: "link", href: "/dashboard/cards", label: "Cards", icon: "cards" },
@@ -109,6 +112,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
         summary &&
         !summary.accounts.some(
           (account) =>
+            account.verificationStatus === "VERIFIED" &&
             account.isDemo &&
             account.transferAccess &&
             account.status === "ACTIVE" &&
@@ -253,6 +257,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const activeAccounts =
     summary?.accounts.filter(
       (account) =>
+        account.verificationStatus === "VERIFIED" &&
         account.isDemo &&
         account.transferAccess &&
         account.status === "ACTIVE" &&
@@ -263,6 +268,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       (account) =>
         account.isDemo &&
         account.status === "ACTIVE" &&
+        account.verificationStatus === "VERIFIED" &&
         (account.transferAccess || account.transferSuspended),
     ) ?? [];
   const initials = summary
@@ -472,7 +478,9 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           ) : (
             <form className={styles.modalForm} onSubmit={(event) => void submitDemoAction(event)}>
               <p className={styles.demoNotice}>
-                Development simulation only. This will not move real funds.
+                {summary?.demoActionsEnabled
+                  ? "Development simulation only. This will not move real funds."
+                  : "Transfers are disabled here. This app does not move real money."}
               </p>
               {modal === "funding" ? (
                 <>
@@ -522,13 +530,31 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                     <span>Send from</span>
                     <select name="sourceAccountId" required>
                       <option value="">Select an account</option>
-                      {activeAccounts.map((account) => (
-                        <option key={account.id} value={account.id}>
-                          {account.accountType.toLowerCase()} · {account.currency}
-                        </option>
-                      ))}
+                      {(summary?.accounts ?? []).map((account) => {
+                        const unavailableReason = getTransferUnavailableReason(
+                          account,
+                          summary?.demoActionsEnabled ?? false,
+                        );
+                        return (
+                          <option
+                            disabled={Boolean(unavailableReason)}
+                            key={account.id}
+                            value={account.id}
+                          >
+                            {account.accountType.toLowerCase()} · {account.currency}
+                            {" · "}•••• {account.accountNumberLastFour}
+                            {unavailableReason ? ` · ${unavailableReason}` : ""}
+                          </option>
+                        );
+                      })}
                     </select>
                   </label>
+                  {!summary?.demoActionsEnabled && (
+                    <p className={styles.inlineNotice}>
+                      Real-money transfers are not available here. This form only
+                      supports eligible development simulations.
+                    </p>
+                  )}
                   <label className={styles.field}>
                     <span>Recipient</span>
                     {recipientsLoading ? (
@@ -611,4 +637,17 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       )}
     </div>
   );
+}
+
+function getTransferUnavailableReason(
+  account: Account,
+  demoActionsEnabled: boolean,
+) {
+  if (account.status !== "ACTIVE") return account.status.toLowerCase();
+  if (account.transferSuspended) return "temporarily suspended";
+  if (account.verificationStatus !== "VERIFIED") return "pending verification";
+  if (!account.isDemo) return "production transfers unavailable";
+  if (!account.transferAccess) return "transfer access disabled";
+  if (!demoActionsEnabled) return "development simulations unavailable";
+  return null;
 }

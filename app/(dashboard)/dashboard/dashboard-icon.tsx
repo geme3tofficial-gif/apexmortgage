@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 export type DashboardIconName =
   | "overview"
+  | "accounts"
   | "transactions"
   | "recipients"
   | "cards"
@@ -24,6 +25,13 @@ export default function DashboardIcon({ name }: { name: DashboardIconName }) {
           <rect height="7" rx="1.5" width="7" x="14" y="3" />
           <rect height="7" rx="1.5" width="7" x="3" y="14" />
           <rect height="7" rx="1.5" width="7" x="14" y="14" />
+        </>
+      );
+      break;
+    case "accounts":
+      icon = (
+        <>
+          <path d="m3 10 9-6 9 6M4 10h16M5 10v8M9 10v8M15 10v8M19 10v8M3 19h18" />
         </>
       );
       break;

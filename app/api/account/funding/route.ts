@@ -5,6 +5,7 @@ import {
   LedgerEntryDirection,
   LedgerTransactionType,
   Prisma,
+  VerificationStatus,
 } from "@/generated/prisma/client";
 import { getAuthenticatedUserId, isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
@@ -89,6 +90,7 @@ export async function POST(request: Request) {
         userId,
         isDemo: true,
         status: AccountStatus.ACTIVE,
+        verificationStatus: VerificationStatus.VERIFIED,
         transferAccess: true,
       },
       select: { id: true, balance: true },
@@ -104,6 +106,7 @@ export async function POST(request: Request) {
         id: account.id,
         balance: account.balance,
         status: AccountStatus.ACTIVE,
+        verificationStatus: VerificationStatus.VERIFIED,
       },
       data: { balance: newBalance },
     });
