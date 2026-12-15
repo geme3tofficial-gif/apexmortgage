@@ -1,8 +1,89 @@
-import { authorizeDashboardRequest, readJsonObject, readString } from "@/lib/dashboard/request";
+import { SecurityEventType } from "@/generated/prisma/client";
+import { getAuthenticatedSession, isSameOriginRequest } from "@/lib/admin/auth";
+import {
+  authorizeDashboardRequest,
+  readJsonObject,
+  readString,
+} from "@/lib/dashboard/request";
+import { prisma } from "@/lib/prisma";
+import { getRequestActivityMetadata } from "@/lib/security/request-metadata";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
+async function authorizeMfaRequest(request: Request, requireSameOrigin: boolean) {
+  if (requireSameOrigin && !isSameOriginRequest(request)) {
+    return { response: Response.json({ error: "Forbidden." }, { status: 403 }) };
+  }
+
+  const session = await getAuthenticatedSession();
+  if (!session) {
+    return {
+      response: Response.json({ error: "Sign in is required." }, { status: 401 }),
+    };
+  }
+
+  const profile = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { id: true },
+  });
+  if (!profile) {
+    return {
+      response: Response.json(
+        { error: "This account is not ready for online access." },
+        { status: 403 },
+      ),
+    };
+  }
+
+  const security = await prisma.userSecurity.findUnique({
+    where: { userId: session.userId },
+    select: { lockedAt: true },
+  });
+  if (security?.lockedAt) {
+    const metadata = getRequestActivityMetadata(request);
+    await prisma.securityEvent.create({
+      data: {
+        userId: session.userId,
+        eventType: SecurityEventType.LOGIN_LOCKED,
+        ipAddress: metadata.ipAddress,
+        ipSource: metadata.ipSource,
+        countryCode: metadata.countryCode,
+        userAgent: metadata.userAgent,
+        summary: "Authenticator management blocked while account lock is active.",
+      },
+    });
+    return {
+      response: Response.json(
+        { error: "This account is locked. Contact support or an administrator." },
+        { status: 423 },
+      ),
+    };
+  }
+
+  return { userId: session.userId };
+}
+
+async function logMfaEvent(
+  userId: string,
+  request: Request,
+  eventType: SecurityEventType,
+  summary: string,
+) {
+  const metadata = getRequestActivityMetadata(request);
+  await prisma.securityEvent.create({
+    data: {
+      userId,
+      eventType,
+      ipAddress: metadata.ipAddress,
+      ipSource: metadata.ipSource,
+      countryCode: metadata.countryCode,
+      userAgent: metadata.userAgent,
+      summary,
+    },
+  });
+}
+
 export async function GET(request: Request) {
-  const auth = await authorizeDashboardRequest(request);
+  const auth = await authorizeMfaRequest(request, false);
   if ("response" in auth) return auth.response;
 
   const supabase = await createSupabaseServerClient();
@@ -28,11 +109,23 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await authorizeDashboardRequest(request, true);
-  if ("response" in auth) return auth.response;
-
+  if (!isSameOriginRequest(request)) {
+    return Response.json({ error: "Forbidden." }, { status: 403 });
+  }
   const body = await readJsonObject(request);
   const action = body ? readString(body, "action", 16) : null;
+  if (!action) {
+    return Response.json({ error: "Unsupported authenticator action." }, { status: 400 });
+  }
+
+  if (action === "disable") {
+    const auth = await authorizeDashboardRequest(request, true);
+    if ("response" in auth) return auth.response;
+  }
+
+  const auth = await authorizeMfaRequest(request, false);
+  if ("response" in auth) return auth.response;
+  const userId = auth.userId;
   const supabase = await createSupabaseServerClient();
 
   if (action === "enroll") {
@@ -78,10 +171,18 @@ export async function POST(request: Request) {
       throw new Error("Could not start authenticator enrollment.", { cause: error });
     }
 
+    const qrCodePrefix = "data:image/svg+xml;utf-8,";
+    const qrCodeSvg = data.totp.qr_code.startsWith(qrCodePrefix)
+      ? data.totp.qr_code.slice(qrCodePrefix.length)
+      : data.totp.qr_code;
+    if (!qrCodeSvg.trimStart().startsWith("<")) {
+      throw new Error("Supabase returned an invalid authenticator QR code.");
+    }
+
     return Response.json(
       {
         factorId: data.id,
-        qrCode: data.totp.qr_code,
+        qrCode: `data:image/svg+xml;base64,${Buffer.from(qrCodeSvg, "utf8").toString("base64")}`,
         secret: data.totp.secret,
       },
       { headers: { "Cache-Control": "no-store" } },
@@ -90,8 +191,8 @@ export async function POST(request: Request) {
 
   if (action === "verify") {
     const factorId = body ? readString(body, "factorId", 64) : null;
-    const code = body ? readString(body, "code", 8, 6) : null;
-    if (!factorId || !code || !/^\d{6,8}$/.test(code)) {
+    const code = body ? readString(body, "code", 6, 6) : null;
+    if (!factorId || !code || !/^\d{6}$/.test(code)) {
       return Response.json(
         { error: "Enter the authenticator code." },
         { status: 400 },
@@ -124,12 +225,24 @@ export async function POST(request: Request) {
     });
 
     if (error) {
+      await logMfaEvent(
+        userId,
+        request,
+        SecurityEventType.LOGIN_FAILED,
+        "Authenticator enrollment code verification failed.",
+      );
       return Response.json(
         { error: "The code could not be verified. Check it and try again." },
         { status: 400 },
       );
     }
 
+    await logMfaEvent(
+      userId,
+      request,
+      SecurityEventType.LOGIN_SUCCEEDED,
+      "Authenticator enrollment completed successfully.",
+    );
     return Response.json(
       { enabled: true },
       { headers: { "Cache-Control": "no-store" } },
@@ -138,8 +251,8 @@ export async function POST(request: Request) {
 
   if (action === "disable") {
     const factorId = body ? readString(body, "factorId", 64) : null;
-    const code = body ? readString(body, "code", 8, 6) : null;
-    if (!factorId || !code || !/^\d{6,8}$/.test(code)) {
+    const code = body ? readString(body, "code", 6, 6) : null;
+    if (!factorId || !code || !/^\d{6}$/.test(code)) {
       return Response.json(
         { error: "Choose an authenticator and enter its current code." },
         { status: 400 },
@@ -171,6 +284,12 @@ export async function POST(request: Request) {
     });
 
     if (verifyError) {
+      await logMfaEvent(
+        userId,
+        request,
+        SecurityEventType.LOGIN_FAILED,
+        "Authenticator code verification failed before disabling the factor.",
+      );
       return Response.json(
         { error: "The authenticator code is incorrect. Try again." },
         { status: 401 },
@@ -182,6 +301,12 @@ export async function POST(request: Request) {
       throw new Error("Could not remove the authenticator.", { cause: error });
     }
 
+    await logMfaEvent(
+      userId,
+      request,
+      SecurityEventType.LOGIN_SUCCEEDED,
+      "Authenticator code verified before disabling the factor.",
+    );
     return Response.json(
       { enabled: false },
       { headers: { "Cache-Control": "no-store" } },

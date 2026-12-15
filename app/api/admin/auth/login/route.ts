@@ -80,18 +80,36 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data: assurance, error: assuranceError } =
-    await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  const [
+    { data: assurance, error: assuranceError },
+    { data: factors, error: factorsError },
+  ] = await Promise.all([
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+    supabase.auth.mfa.listFactors(),
+  ]);
 
   if (assuranceError) {
     throw new Error("Could not verify the sign-in authentication level.", {
       cause: assuranceError,
     });
   }
+  if (factorsError) {
+    throw new Error("Could not load admin authenticator factors.", {
+      cause: factorsError,
+    });
+  }
 
   if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
+    const factor = factors.totp.find((item) => item.status === "verified");
+    if (!factor) {
+      return Response.json(
+        { error: "Set up an authenticator before signing in to the admin area." },
+        { status: 403 },
+      );
+    }
+
     return Response.json(
-      { requiresMfa: true },
+      { requiresMfa: true, factorId: factor.id },
       { headers: { "Cache-Control": "no-store" } },
     );
   }

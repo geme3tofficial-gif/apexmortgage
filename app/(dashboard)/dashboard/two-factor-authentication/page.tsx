@@ -28,7 +28,7 @@ export default function TwoFactorAuthenticationPage() {
       return;
     }
     if (response.status === 428) {
-      router.replace("/dashboard/two-factor-authentication/verify-email");
+      router.replace("/mfa");
       setLoading(false);
       return;
     }
@@ -99,7 +99,7 @@ export default function TwoFactorAuthenticationPage() {
       const result = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(result.error ?? "Could not verify the code.");
       setEnrollment(null);
-      setMessage("Authenticator enabled. Sign-in verification will continue by email.");
+      setMessage("Authenticator enabled. You will need it each time you sign in.");
       await loadFactors();
     } catch (actionError) {
       setError(
@@ -131,7 +131,7 @@ export default function TwoFactorAuthenticationPage() {
       if (!response.ok) throw new Error(result.error ?? "Could not disable the authenticator.");
       setDisableTarget(null);
       setMessage("Authenticator disabled.");
-      await loadFactors();
+      router.replace("/mfa?setup=1");
     } catch (actionError) {
       setError(
         actionError instanceof Error
@@ -152,7 +152,7 @@ export default function TwoFactorAuthenticationPage() {
         <div>
           <p className={styles.eyebrow}>Account security</p>
           <h1>Two-factor authentication</h1>
-          <p>Email verification is required at every sign-in. Manage an optional authenticator app here.</p>
+          <p>An authenticator app is required to sign in and access your account.</p>
         </div>
       </header>
 
@@ -173,7 +173,7 @@ export default function TwoFactorAuthenticationPage() {
           )}
         </div>
         <p className={styles.modalCopy}>
-          Authenticator codes are used to manage this optional factor. Sign-in verification is handled by email. Surecrest Bank does not store the shared secret in the application database.
+          Use a time-based code from your authenticator app to verify sign-ins. Surecrest Bank does not store the shared secret in the application database.
         </p>
         {loading ? (
           <ListingSkeleton label="authenticator settings" rows={2} />
@@ -225,24 +225,30 @@ export default function TwoFactorAuthenticationPage() {
               alt="Authenticator setup QR code"
               className={styles.qrCode}
               height={190}
-              src={`data:image/svg+xml;utf8,${encodeURIComponent(enrollment.qrCode)}`}
+              src={enrollment.qrCode}
               unoptimized
               width={190}
             />
             <label className={styles.field}>
-              <span>Can’t scan the code? Enter this setup key manually.</span>
+              <span>Manual setup key (not the six-digit code)</span>
               <input autoComplete="off" readOnly value={enrollment.secret} />
             </label>
+            <p className={styles.modalCopy}>
+              In your authenticator app, choose Add account or Enter setup key.
+              Enter this key as the account key and choose Time-based (TOTP).
+              Then enter the six-digit code shown by the app below. Keep this
+              setup key private; anyone with it can generate your codes.
+            </p>
             <form className={styles.formStack} onSubmit={(event) => void verifyEnrollment(event)}>
               <label className={styles.field}>
                 <span>Authenticator code</span>
                 <input
                   autoComplete="one-time-code"
                   inputMode="numeric"
-                  maxLength={8}
+                  maxLength={6}
                   minLength={6}
                   name="code"
-                  pattern="[0-9]{6,8}"
+                  pattern="[0-9]{6}"
                   required
                 />
               </label>
@@ -262,17 +268,17 @@ export default function TwoFactorAuthenticationPage() {
         >
           <form className={styles.formStack} onSubmit={(event) => void disableAuthenticator(event)}>
             <p className={styles.modalCopy}>
-              Enter a current authenticator code to confirm. Email verification will still be required at sign-in.
+              Enter a current authenticator code to confirm. You will need to set up an authenticator again before accessing protected account features.
             </p>
             <label className={styles.field}>
               <span>Authenticator code</span>
               <input
                 autoComplete="one-time-code"
                 inputMode="numeric"
-                maxLength={8}
+                maxLength={6}
                 minLength={6}
                 name="code"
-                pattern="[0-9]{6,8}"
+                pattern="[0-9]{6}"
                 required
               />
             </label>

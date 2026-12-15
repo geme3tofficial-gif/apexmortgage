@@ -1,17 +1,11 @@
 import { SecurityEventType } from "@/generated/prisma/client";
 import { isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
-import {
-  issueEmailMfaChallenge,
-  type EmailMfaIssueResult,
-} from "@/lib/security/email-mfa";
 import { getRequestActivityMetadata } from "@/lib/security/request-metadata";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const lockedMessage =
   "This account is locked. Contact support or an administrator.";
-const uuidPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -282,15 +276,8 @@ export async function POST(request: Request) {
     return Response.json({ error: lockedMessage }, { status: 423 });
   }
 
-  const { data: claimsData, error: claimsError } =
-    await supabase.auth.getClaims();
-  const sessionId = claimsData?.claims?.session_id;
-  if (
-    claimsError ||
-    claimsData?.claims?.sub !== signedInUserId ||
-    typeof sessionId !== "string" ||
-    !uuidPattern.test(sessionId)
-  ) {
+  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+  if (claimsError || claimsData?.claims?.sub !== signedInUserId) {
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) {
       throw new Error("Could not clear the incomplete user session.", {
@@ -304,51 +291,61 @@ export async function POST(request: Request) {
     );
   }
 
-  let issueResult: EmailMfaIssueResult;
-  try {
-    issueResult = await issueEmailMfaChallenge({
-      sessionId,
-      userId: signedInUserId,
-      email,
-    });
-  } catch (error) {
-    const { error: signOutError } = await supabase.auth.signOut();
-    if (signOutError) {
-      throw new Error("Could not clear the incomplete user session.", {
-        cause: signOutError,
-      });
-    }
-    throw error;
-  }
+  const [{ data: assurance, error: assuranceError }, { data: factors, error: factorsError }] =
+    await Promise.all([
+      supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+      supabase.auth.mfa.listFactors(),
+    ]);
 
-  if (issueResult !== "sent") {
+  if (assuranceError || factorsError) {
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) {
       throw new Error("Could not clear the unverified user session.", {
         cause: signOutError,
       });
     }
-
-    const messages = {
-      rate_limited:
-        "A verification code was sent recently. Wait a minute before signing in again.",
-      not_configured: "Email sign-in verification is not configured.",
-      schema_not_ready:
-        "Email sign-in verification is unavailable until pending database migrations are applied.",
-      delivery_failed: "Could not send a sign-in code. Please try again later.",
-    } as const;
-
     return Response.json(
-      { error: messages[issueResult] },
-      {
-        status: issueResult === "rate_limited" ? 429 : 503,
-        headers: { "Cache-Control": "no-store" },
-      },
+      { error: "Sign-in verification is temporarily unavailable." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const verifiedTotpFactor = factors.totp.find(
+    (factor) => factor.status === "verified",
+  );
+
+  if (!verifiedTotpFactor) {
+    return Response.json(
+      { requiresMfaSetup: true },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  if (
+    assurance.currentLevel === "aal1" &&
+    assurance.nextLevel === "aal2"
+  ) {
+    return Response.json(
+      { requiresMfa: true, factorId: verifiedTotpFactor.id },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  if (assurance.currentLevel !== "aal2") {
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) {
+      throw new Error("Could not clear the incomplete user session.", {
+        cause: signOutError,
+      });
+    }
+    return Response.json(
+      { error: "Sign-in verification is temporarily unavailable." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
 
   return Response.json(
-    { requiresEmailMfa: true },
+    { authenticated: true },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

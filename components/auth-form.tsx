@@ -242,7 +242,8 @@ export default function AuthForm({
         });
         const result = (await response.json()) as {
           error?: string;
-          requiresEmailMfa?: boolean;
+          requiresMfa?: boolean;
+          requiresMfaSetup?: boolean;
         };
 
         if (!response.ok) {
@@ -250,8 +251,13 @@ export default function AuthForm({
           return;
         }
 
-        if (result.requiresEmailMfa) {
-          router.replace("/dashboard/two-factor-authentication/verify-email");
+        if (result.requiresMfa) {
+          router.replace("/mfa");
+          return;
+        }
+
+        if (result.requiresMfaSetup) {
+          router.replace("/mfa?setup=1");
           return;
         }
 
@@ -298,7 +304,7 @@ export default function AuthForm({
           error?: string;
           loginId?: string;
           message?: string;
-          requiresEmailMfa?: boolean;
+          requiresMfaSetup?: boolean;
           profileImageWarning?: string;
         };
 
@@ -307,8 +313,8 @@ export default function AuthForm({
           return;
         }
 
-        if (result.requiresEmailMfa) {
-          router.replace("/dashboard/two-factor-authentication/verify-email");
+        if (result.requiresMfaSetup) {
+          router.replace("/mfa?setup=1");
           return;
         }
 
@@ -883,11 +889,6 @@ export default function AuthForm({
               </div>
             )}
             <div className="auth-actions">
-              {mode === "login" && (
-                <Link className="button button-outline" href="/register">
-                  Register
-                </Link>
-              )}
               <button
                 className="button button-primary"
                 disabled={isSubmitting}

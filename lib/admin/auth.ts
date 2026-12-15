@@ -32,40 +32,30 @@ export async function getAuthenticatedSession(): Promise<AuthenticatedSession | 
 
 export async function getAuthenticatedUserId(
   session?: AuthenticatedSession,
+  requireVerifiedTotp = false,
 ): Promise<string | null> {
   const authenticatedSession = session ?? (await getAuthenticatedSession());
   if (!authenticatedSession) return null;
 
-  const { userId, sessionId } = authenticatedSession;
-  const emailChallenge = sessionId
-    ? await prisma.emailMfaChallenge.findUnique({
-        where: { sessionId },
-        select: { userId: true, verifiedAt: true },
-      })
-    : null;
+  const { userId } = authenticatedSession;
+  if (requireVerifiedTotp) {
+    if (!(await hasVerifiedTotpAal2())) return null;
+  } else {
+    const supabase = await createSupabaseServerClient();
+    const { data: assurance, error: assuranceError } =
+      await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (assuranceError) {
+      throw new Error("Could not verify the session's authentication level.", {
+        cause: assuranceError,
+      });
+    }
 
-  if (
-    emailChallenge?.userId === userId &&
-    emailChallenge.verifiedAt === null
-  ) {
-    return null;
-  }
-
-  const { data: assurance, error: assuranceError } =
-    await (await createSupabaseServerClient()).auth.mfa.getAuthenticatorAssuranceLevel();
-
-  if (assuranceError) {
-    throw new Error("Could not verify the session's authentication level.", {
-      cause: assuranceError,
-    });
-  }
-
-  if (
-    assurance.nextLevel === "aal2" &&
-    assurance.currentLevel !== "aal2" &&
-    emailChallenge?.userId !== userId
-  ) {
-    return null;
+    if (
+      assurance.nextLevel === "aal2" &&
+      assurance.currentLevel !== "aal2"
+    ) {
+      return null;
+    }
   }
 
   const security = await prisma.userSecurity.findUnique({
@@ -74,6 +64,31 @@ export async function getAuthenticatedUserId(
   });
 
   return security?.lockedAt ? null : userId;
+}
+
+export async function hasVerifiedTotpAal2(): Promise<boolean> {
+  const supabase = await createSupabaseServerClient();
+  const [{ data: assurance, error: assuranceError }, { data: factors, error: factorsError }] =
+    await Promise.all([
+      supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+      supabase.auth.mfa.listFactors(),
+    ]);
+
+  if (assuranceError) {
+    throw new Error("Could not verify the session's authentication level.", {
+      cause: assuranceError,
+    });
+  }
+  if (factorsError) {
+    throw new Error("Could not verify the session's authenticator factors.", {
+      cause: factorsError,
+    });
+  }
+
+  return (
+    assurance.currentLevel === "aal2" &&
+    factors.totp.some((factor) => factor.status === "verified")
+  );
 }
 
 export function isSameOriginRequest(request: Request): boolean {

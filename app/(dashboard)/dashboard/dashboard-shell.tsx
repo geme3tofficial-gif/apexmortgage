@@ -100,10 +100,8 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       const result = (await response.json().catch(() => null)) as
         | { code?: string; error?: string }
         | null;
-      if (result?.code === "EMAIL_MFA_REQUIRED") {
-        if (pathname !== "/dashboard/two-factor-authentication/verify-email") {
-          router.replace("/dashboard/two-factor-authentication/verify-email");
-        }
+      if (result?.code === "MFA_REQUIRED") {
+        router.replace("/mfa");
         return;
       }
       if (result?.code === "PROFILE_NOT_FOUND") {
@@ -116,7 +114,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       );
     }
     setSummary((await response.json()) as DashboardSummary);
-  }, [pathname, router]);
+  }, [router]);
 
   const openModal = useCallback(
     (kind: "funding" | "transfer" | "support") => {

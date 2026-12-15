@@ -12,10 +12,11 @@ export async function POST(request: Request) {
 
   const metadata = getRequestActivityMetadata(request);
   const body = await readJsonObject(request);
+  const factorId = body ? readString(body, "factorId", 64) : null;
   const code = body ? readString(body, "code", 8, 6) : null;
-  if (!code || !/^\d{6,8}$/.test(code)) {
+  if (!factorId || !code || !/^\d{6}$/.test(code)) {
     return Response.json(
-      { error: "Enter the code from your authenticator app." },
+      { error: "Enter your authenticator factor and six-digit code." },
       { status: 400 },
     );
   }
@@ -76,20 +77,44 @@ export async function POST(request: Request) {
     });
   }
 
-  const factor = factorsResult.data.totp.find((item) => item.status === "verified");
+  const factor = factorsResult.data.totp.find(
+    (item) => item.id === factorId && item.status === "verified",
+  );
   if (!factor) {
+    await prisma.securityEvent.create({
+      data: {
+        userId,
+        eventType: SecurityEventType.LOGIN_FAILED,
+        ipAddress: metadata.ipAddress,
+        ipSource: metadata.ipSource,
+        countryCode: metadata.countryCode,
+        userAgent: metadata.userAgent,
+        summary: "Authenticator sign-in verification used an unavailable factor.",
+      },
+    });
     return Response.json(
-      { error: "No verified authenticator is available for this account." },
+      { error: "The authenticator factor is unavailable. Sign in again." },
       { status: 400 },
     );
   }
 
   const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({
-    factorId: factor.id,
+    factorId,
     code,
   });
 
   if (verifyError) {
+    await prisma.securityEvent.create({
+      data: {
+        userId,
+        eventType: SecurityEventType.LOGIN_FAILED,
+        ipAddress: metadata.ipAddress,
+        ipSource: metadata.ipSource,
+        countryCode: metadata.countryCode,
+        userAgent: metadata.userAgent,
+        summary: "Authenticator sign-in verification code was incorrect.",
+      },
+    });
     return Response.json(
       { error: "The authenticator code is incorrect. Try again." },
       { status: 401 },

@@ -9,6 +9,7 @@ export default function AdminLoginForm() {
   const [message, setMessage] = useState("");
   const [isPending, setIsPending] = useState(false);
   const [requiresMfa, setRequiresMfa] = useState(false);
+  const [factorId, setFactorId] = useState("");
 
   async function submitLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -21,7 +22,7 @@ export default function AdminLoginForm() {
         const response = await fetch("/api/auth/mfa/verify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code: formData.get("code") }),
+          body: JSON.stringify({ factorId, code: formData.get("code") }),
         });
         const result = (await response.json()) as { error?: string };
 
@@ -43,10 +44,18 @@ export default function AdminLoginForm() {
           password: formData.get("password"),
         }),
       });
-      const result: { error?: string; requiresMfa?: boolean } =
+      const result: {
+        error?: string;
+        requiresMfa?: boolean;
+        factorId?: string;
+      } =
         response.status === 204
         ? {}
-        : await response.json() as { error?: string; requiresMfa?: boolean };
+        : await response.json() as {
+            error?: string;
+            requiresMfa?: boolean;
+            factorId?: string;
+          };
 
       if (!response.ok) {
         setMessage(result.error ?? "Sign-in failed. Please try again.");
@@ -54,6 +63,11 @@ export default function AdminLoginForm() {
       }
 
       if (result.requiresMfa) {
+        if (!result.factorId) {
+          setMessage("Authenticator verification is unavailable. Try again.");
+          return;
+        }
+        setFactorId(result.factorId);
         setRequiresMfa(true);
         return;
       }
@@ -78,10 +92,10 @@ export default function AdminLoginForm() {
           <input
             autoComplete="one-time-code"
             inputMode="numeric"
-            maxLength={8}
+            maxLength={6}
             minLength={6}
             name="code"
-            pattern="[0-9]{6,8}"
+            pattern="[0-9]{6}"
             required
             type="text"
           />

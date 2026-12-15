@@ -8,7 +8,6 @@ import { isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
 import { getProfileImageFormat } from "@/lib/profile-image";
 import { hashSecurityAnswer } from "@/lib/security/security-questions";
-import { issueEmailMfaChallenge } from "@/lib/security/email-mfa";
 import {
   deleteProfileImage,
   getProfileImageErrorDetails,
@@ -18,8 +17,6 @@ import { getEmailConfirmationRedirectUrl } from "@/lib/supabase/site-url";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const currencies = new Set(["USD", "EUR", "GBP", "CAD"]);
-const uuidPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const accountTypes: Record<string, AccountType> = {
   checking: AccountType.CHECKING,
   savings: AccountType.SAVINGS,
@@ -495,14 +492,8 @@ export async function POST(request: Request) {
   if (data.session) {
     const { data: claimsData, error: claimsError } =
       await supabase.auth.getClaims();
-    const sessionId = claimsData?.claims?.session_id;
 
-    if (
-      claimsError ||
-      claimsData?.claims?.sub !== registeredUser.id ||
-      typeof sessionId !== "string" ||
-      !uuidPattern.test(sessionId)
-    ) {
+    if (claimsError || claimsData?.claims?.sub !== registeredUser.id) {
       const { error: signOutError } = await supabase.auth.signOut();
       if (signOutError) {
         throw new Error("Could not clear the incomplete registration session.", {
@@ -519,33 +510,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const issueResult = await issueEmailMfaChallenge({
-      sessionId,
-      userId: registeredUser.id,
-      email,
-    });
-
-    if (issueResult !== "sent") {
-      const { error: signOutError } = await supabase.auth.signOut();
-      if (signOutError) {
-        throw new Error("Could not clear the unverified registration session.", {
-          cause: signOutError,
-        });
-      }
-
-      return Response.json(
-        {
-          error:
-            "Your account was created, but an email sign-in code could not be sent. Sign in again to continue.",
-        },
-        { status: 503 },
-      );
-    }
-
     return Response.json(
       {
         authenticated: true,
-        requiresEmailMfa: true,
+        requiresMfaSetup: true,
         loginId,
         profileImageWarning,
       },

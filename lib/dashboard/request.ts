@@ -3,9 +3,9 @@ import "server-only";
 import {
   getAuthenticatedSession,
   getAuthenticatedUserId,
+  hasVerifiedTotpAal2,
   isSameOriginRequest,
 } from "@/lib/admin/auth";
-import { prisma } from "@/lib/prisma";
 
 export type DashboardAuthResult =
   | { userId: string; response?: never }
@@ -34,32 +34,21 @@ export async function authorizeDashboardRequest(
     };
   }
 
-  const emailChallenge = session.sessionId
-    ? await prisma.emailMfaChallenge.findUnique({
-        where: { sessionId: session.sessionId },
-        select: { userId: true, verifiedAt: true },
-      })
-    : null;
-
-  if (
-    !emailChallenge ||
-    emailChallenge.userId !== session.userId ||
-    !emailChallenge.verifiedAt
-  ) {
-    return {
-      response: Response.json(
-        {
-          code: "EMAIL_MFA_REQUIRED",
-          error: "Verify the sign-in code sent to your email.",
-        },
-        { status: 428 },
-      ),
-    };
-  }
-
-  const userId = await getAuthenticatedUserId(session);
+  const userId = await getAuthenticatedUserId(session, true);
 
   if (!userId) {
+    if (!(await hasVerifiedTotpAal2())) {
+      return {
+        response: Response.json(
+          {
+            code: "MFA_REQUIRED",
+            error: "Complete authenticator verification to continue.",
+          },
+          { status: 428 },
+        ),
+      };
+    }
+
     return {
       response: Response.json(
         { error: "Sign in is required." },

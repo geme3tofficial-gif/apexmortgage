@@ -9,12 +9,14 @@ export default function AuthShell({
   description,
   children,
   wide = false,
+  translucent = false,
 }: {
   eyebrow: string;
   title: string;
   description: string;
   children: ReactNode;
   wide?: boolean;
+  translucent?: boolean;
 }) {
   return (
     <div className="auth-page">
@@ -32,7 +34,7 @@ export default function AuthShell({
           </div>
         </div>
         <div className="auth-logo-bar">
-          <Brand />
+          <Brand light />
         </div>
       </header>
       <main className="auth-scene">
@@ -40,12 +42,16 @@ export default function AuthShell({
           aria-labelledby="auth-title"
           className={`auth-form-wrap${wide ? " auth-form-wrap-wide" : ""}`}
         >
-          <div className="auth-heading">
-            <span className="eyebrow">{eyebrow}</span>
-            <h1 id="auth-title">{title}</h1>
-            <p>{description}</p>
+          <div
+            className={`auth-form-panel${translucent ? " auth-form-panel-translucent" : ""}`}
+          >
+            <div className="auth-heading">
+              <span className="eyebrow">{eyebrow}</span>
+              <h1 id="auth-title">{title}</h1>
+              <p>{description}</p>
+            </div>
+            {children}
           </div>
-          <div className="auth-form-panel">{children}</div>
         </section>
       </main>
       <footer className="auth-footer">
