@@ -425,6 +425,36 @@
   resize: vertical;
 }
 
+.recipientSelectRow {
+  align-items: flex-end;
+  display: flex;
+  gap: 9px;
+}
+
+.recipientSelectRow .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.recipientSelectRow > button {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+  min-height: 43px;
+}
+
+.recipientEditor {
+  background: #f7f9fb;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: grid;
+  gap: 13px;
+  padding: 14px;
+}
+
+.recipientEditor .modalActions {
+  margin-top: 0;
+}
+
 .field input:focus-visible,
 .field select:focus-visible,
 .field textarea:focus-visible {
@@ -2647,6 +2677,15 @@
 }
 
 @media (max-width: 760px) {
+  .recipientSelectRow {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .recipientSelectRow > button {
+    align-self: flex-start;
+  }
+
   .overviewSkeletonWelcome {
     align-items: flex-start;
     flex-direction: column;

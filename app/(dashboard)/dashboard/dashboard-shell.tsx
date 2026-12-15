@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import DashboardModal from "./dashboard-modal";
 import DashboardIcon, { type DashboardIconName } from "./dashboard-icon";
 import { ListingSkeleton } from "./dashboard-skeleton";
@@ -79,6 +79,20 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [recipientsLoading, setRecipientsLoading] = useState(false);
+  const [addingRecipient, setAddingRecipient] = useState(false);
+  const [recipientBusy, setRecipientBusy] = useState(false);
+  const [recipientId, setRecipientId] = useState("");
+  const [recipientNotice, setRecipientNotice] = useState("");
+  const [recipientDraft, setRecipientDraft] = useState({
+    accountHolderName: "",
+    country: "",
+    routingNumber: "",
+    accountNumber: "",
+    accountType: "",
+  });
+  const recipientCountryRef = useRef<HTMLSelectElement>(null);
+  const recipientSelectRef = useRef<HTMLSelectElement>(null);
+  const transferMethodRef = useRef<HTMLSelectElement>(null);
   const [modal, setModal] = useState<"funding" | "transfer" | "support" | null>(null);
   const [profileMenuPath, setProfileMenuPath] = useState<string | null>(null);
   const [mobileNavPath, setMobileNavPath] = useState<string | null>(null);
@@ -119,6 +133,16 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const openModal = useCallback(
     (kind: "funding" | "transfer" | "support") => {
       setModalError("");
+      setAddingRecipient(false);
+      setRecipientNotice("");
+      setRecipientId("");
+      setRecipientDraft({
+        accountHolderName: "",
+        country: "",
+        routingNumber: "",
+        accountNumber: "",
+        accountType: "",
+      });
       const hasSuspendedAccount = Boolean(
         kind === "transfer" &&
           summary?.accounts.some((account) => account.transferSuspended),
@@ -240,9 +264,63 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     };
   }, [modal, router]);
 
+  useEffect(() => {
+    if (addingRecipient) recipientCountryRef.current?.focus();
+  }, [addingRecipient]);
+
+  async function saveTransferRecipient() {
+    setRecipientBusy(true);
+    setModalError("");
+    setRecipientNotice("");
+
+    try {
+      const response = await fetch("/api/account/recipients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(recipientDraft),
+      });
+      const result = (await response.json()) as {
+        error?: string;
+        recipient?: Recipient;
+      };
+      const savedRecipient = result.recipient;
+      if (!response.ok || !savedRecipient) {
+        throw new Error(result.error ?? "Could not add this recipient.");
+      }
+
+      setRecipients((current) => [
+        savedRecipient,
+        ...current.filter((recipient) => recipient.id !== savedRecipient.id),
+      ]);
+      setRecipientId(savedRecipient.id);
+      setRecipientDraft({
+        accountHolderName: "",
+        country: "",
+        routingNumber: "",
+        accountNumber: "",
+        accountType: "",
+      });
+      setAddingRecipient(false);
+      setRecipientNotice("Recipient added and selected.");
+      requestAnimationFrame(() => transferMethodRef.current?.focus());
+    } catch (actionError) {
+      setModalError(
+        actionError instanceof Error
+          ? actionError.message
+          : "Could not add this recipient.",
+      );
+    } finally {
+      setRecipientBusy(false);
+    }
+  }
+
   async function submitDemoAction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!modal) return;
+    if (addingRecipient) {
+      setModalError("Save or cancel the recipient before continuing.");
+      return;
+    }
 
     const formData = new FormData(event.currentTarget);
     const isFunding = modal === "funding";
@@ -626,28 +704,185 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                       supports eligible development simulations.
                     </p>
                   )}
-                  <label className={styles.field}>
-                    <span>Recipient</span>
-                    {recipientsLoading ? (
-                      <ListingSkeleton
-                        label="recipients"
-                        rows={1}
-                        showBrandLoader={false}
-                      />
-                    ) : (
-                      <select name="recipientId" required>
-                        <option value="">Select a recipient</option>
-                        {recipients.map((recipient) => (
-                          <option key={recipient.id} value={recipient.id}>
-                            {recipient.accountHolderName} •••• {recipient.accountNumberLastFour}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </label>
+                  <div className={styles.recipientSelectRow}>
+                    <label className={styles.field}>
+                      <span>Recipient</span>
+                      {recipientsLoading ? (
+                        <ListingSkeleton
+                          label="recipients"
+                          rows={1}
+                          showBrandLoader={false}
+                        />
+                      ) : (
+                        <select
+                          name="recipientId"
+                          onChange={(event) => setRecipientId(event.target.value)}
+                          ref={recipientSelectRef}
+                          required
+                          value={recipientId}
+                        >
+                          <option value="">Select a recipient</option>
+                          {recipients.map((recipient) => (
+                            <option key={recipient.id} value={recipient.id}>
+                              {recipient.accountHolderName} •••• {recipient.accountNumberLastFour}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </label>
+                    <button
+                      className={styles.buttonSecondary}
+                      disabled={recipientsLoading}
+                      onClick={() => {
+                        setModalError("");
+                        setRecipientNotice("");
+                        setAddingRecipient(true);
+                      }}
+                      type="button"
+                    >
+                      Add recipient
+                    </button>
+                  </div>
+                  {addingRecipient && (
+                    <section
+                      aria-label="Add recipient"
+                      className={styles.recipientEditor}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === "Enter" &&
+                          event.target instanceof HTMLInputElement
+                        ) {
+                          event.preventDefault();
+                          void saveTransferRecipient();
+                        }
+                      }}
+                    >
+                      <label className={styles.field}>
+                        <span>Country</span>
+                        <select
+                          onChange={(event) =>
+                            setRecipientDraft((draft) => ({
+                              ...draft,
+                              country: event.target.value,
+                            }))
+                          }
+                          ref={recipientCountryRef}
+                          required
+                          value={recipientDraft.country}
+                        >
+                          <option value="">Select a country</option>
+                          <option>Canada</option>
+                          <option>United States</option>
+                          <option>United Kingdom</option>
+                          <option>Germany</option>
+                          <option>France</option>
+                          <option>Australia</option>
+                          <option>Other</option>
+                        </select>
+                      </label>
+                      <label className={styles.field}>
+                        <span>First name of account holder</span>
+                        <input
+                          autoComplete="off"
+                          maxLength={150}
+                          onChange={(event) =>
+                            setRecipientDraft((draft) => ({
+                              ...draft,
+                              accountHolderName: event.target.value,
+                            }))
+                          }
+                          required
+                          value={recipientDraft.accountHolderName}
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        <span>Routing number</span>
+                        <input
+                          autoComplete="off"
+                          maxLength={34}
+                          minLength={4}
+                          onChange={(event) =>
+                            setRecipientDraft((draft) => ({
+                              ...draft,
+                              routingNumber: event.target.value,
+                            }))
+                          }
+                          required
+                          value={recipientDraft.routingNumber}
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        <span>Account number</span>
+                        <input
+                          autoComplete="off"
+                          maxLength={34}
+                          minLength={4}
+                          onChange={(event) =>
+                            setRecipientDraft((draft) => ({
+                              ...draft,
+                              accountNumber: event.target.value,
+                            }))
+                          }
+                          required
+                          value={recipientDraft.accountNumber}
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        <span>Account type</span>
+                        <select
+                          onChange={(event) =>
+                            setRecipientDraft((draft) => ({
+                              ...draft,
+                              accountType: event.target.value,
+                            }))
+                          }
+                          required
+                          value={recipientDraft.accountType}
+                        >
+                          <option value="">Select account type</option>
+                          <option value="checking">Checking</option>
+                          <option value="savings">Savings</option>
+                          <option value="current">Current</option>
+                        </select>
+                      </label>
+                      <div className={styles.modalActions}>
+                        <button
+                          className={styles.buttonSecondary}
+                          disabled={recipientBusy}
+                          onClick={() => {
+                            setAddingRecipient(false);
+                            requestAnimationFrame(() =>
+                              recipientSelectRef.current?.focus(),
+                            );
+                          }}
+                          type="button"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          className={styles.buttonPrimary}
+                          disabled={recipientBusy}
+                          onClick={() => void saveTransferRecipient()}
+                          type="button"
+                        >
+                          {recipientBusy ? "Saving..." : "Save recipient"}
+                        </button>
+                      </div>
+                    </section>
+                  )}
+                  {recipientNotice && (
+                    <p className={styles.success} role="status">
+                      {recipientNotice}
+                    </p>
+                  )}
                   <label className={styles.field}>
                     <span>Transfer method</span>
-                    <select defaultValue="ach" name="rail" required>
+                    <select
+                      defaultValue="ach"
+                      name="rail"
+                      ref={transferMethodRef}
+                      required
+                    >
                       <option value="ach">ACH</option>
                       <option value="wire">Wire</option>
                       <option value="swift">SWIFT</option>
