@@ -9,14 +9,14 @@ export default function AuthShell({
   description,
   children,
   wide = false,
-  translucent = false,
+  panelStyle = "standard",
 }: {
   eyebrow: string;
   title: string;
   description: string;
   children: ReactNode;
   wide?: boolean;
-  translucent?: boolean;
+  panelStyle?: "standard" | "login-glass" | "authenticator-glass";
 }) {
   return (
     <div className="auth-page">
@@ -43,7 +43,7 @@ export default function AuthShell({
           className={`auth-form-wrap${wide ? " auth-form-wrap-wide" : ""}`}
         >
           <div
-            className={`auth-form-panel${translucent ? " auth-form-panel-translucent" : ""}`}
+            className={`auth-form-panel${panelStyle !== "standard" ? ` auth-form-panel-${panelStyle}` : ""}`}
           >
             <div className="auth-heading">
               <span className="eyebrow">{eyebrow}</span>

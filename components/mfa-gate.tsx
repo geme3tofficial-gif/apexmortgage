@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ClipboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import AuthShell from "./auth-shell";
 
@@ -16,6 +16,8 @@ export default function MfaGate() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [codeDigits, setCodeDigits] = useState<string[]>(Array(6).fill(""));
+  const codeInputs = useRef<Array<HTMLInputElement | null>>([]);
 
   useEffect(() => {
     let active = true;
@@ -96,7 +98,12 @@ export default function MfaGate() {
 
   async function verifyCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+    const code = codeDigits.join("");
+    if (!/^\d{6}$/.test(code)) {
+      setError("Enter all six digits from your authenticator app.");
+      return;
+    }
+
     setBusy(true);
     setError("");
 
@@ -111,9 +118,9 @@ export default function MfaGate() {
               ? {
                   action: "verify",
                   factorId: enrollment.factorId,
-                  code: formData.get("code"),
+                  code,
                 }
-              : { factorId, code: formData.get("code") },
+              : { factorId, code },
           ),
         },
       );
@@ -138,6 +145,48 @@ export default function MfaGate() {
     }
   }
 
+  function updateCodeDigit(index: number, value: string) {
+    const digits = value.replace(/\D/g, "").slice(0, 6);
+    if (!digits) {
+      setCodeDigits((current) => current.map((digit, position) =>
+        position === index ? "" : digit,
+      ));
+      return;
+    }
+
+    setCodeDigits((current) => {
+      const next = [...current];
+      for (let offset = 0; offset < digits.length && index + offset < 6; offset += 1) {
+        next[index + offset] = digits[offset];
+      }
+      return next;
+    });
+    codeInputs.current[Math.min(index + digits.length, 5)]?.focus();
+    setError("");
+  }
+
+  function pasteCode(event: ClipboardEvent<HTMLInputElement>) {
+    const digits = event.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+    if (!digits) return;
+
+    event.preventDefault();
+    setCodeDigits(Array.from({ length: 6 }, (_, index) => digits[index] ?? ""));
+    codeInputs.current[Math.min(digits.length, 5)]?.focus();
+    setError("");
+  }
+
+  function moveCodeFocus(event: KeyboardEvent<HTMLInputElement>, index: number) {
+    if (event.key === "Backspace" && !codeDigits[index] && index > 0) {
+      codeInputs.current[index - 1]?.focus();
+    } else if (event.key === "ArrowLeft" && index > 0) {
+      event.preventDefault();
+      codeInputs.current[index - 1]?.focus();
+    } else if (event.key === "ArrowRight" && index < 5) {
+      event.preventDefault();
+      codeInputs.current[index + 1]?.focus();
+    }
+  }
+
   const isEnrollment = enrollment !== null;
   const readyForVerification = isEnrollment || Boolean(factorId);
   const isSetup = isEnrollment || needsEnrollment;
@@ -152,6 +201,7 @@ export default function MfaGate() {
             : "Enter a current six-digit code from your authenticator app."
       }
       eyebrow="Account security"
+      panelStyle="authenticator-glass"
       title={isSetup ? "Set up your authenticator" : "Verify your sign-in"}
     >
       <div aria-busy={loading} className="mfa-gate-content">
@@ -217,19 +267,30 @@ export default function MfaGate() {
             className="mfa-code-form"
             onSubmit={(event) => void verifyCode(event)}
           >
-            <label className="field">
-              <span>Six-digit authenticator code</span>
-              <input
-                autoComplete="one-time-code"
-                autoFocus
-                inputMode="numeric"
-                maxLength={6}
-                minLength={6}
-                name="code"
-                pattern="[0-9]{6}"
-                required
-              />
-            </label>
+            <fieldset className="mfa-code-fieldset">
+              <legend>Six-digit authenticator code</legend>
+              <div aria-label="Six-digit authenticator code" className="mfa-code-inputs" role="group">
+                {codeDigits.map((digit, index) => (
+                  <input
+                    aria-label={`Digit ${index + 1} of 6`}
+                    autoComplete={index === 0 ? "one-time-code" : "off"}
+                    autoFocus={index === 0}
+                    inputMode="numeric"
+                    key={index}
+                    maxLength={1}
+                    onChange={(event) => updateCodeDigit(index, event.currentTarget.value)}
+                    onKeyDown={(event) => moveCodeFocus(event, index)}
+                    onPaste={pasteCode}
+                    pattern="[0-9]"
+                    ref={(element) => {
+                      codeInputs.current[index] = element;
+                    }}
+                    type="text"
+                    value={digit}
+                  />
+                ))}
+              </div>
+            </fieldset>
             {error && (
               <p className="auth-message auth-message-error" role="alert">
                 {error}

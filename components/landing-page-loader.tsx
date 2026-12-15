@@ -1,7 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useState } from "react";
+import BrandLoader from "./brand-loader";
 
 async function waitForVisibleImages(signal: AbortSignal) {
   const visibleImages = Array.from(document.images).filter((image) => {
@@ -78,27 +78,7 @@ export default function LandingPageLoader() {
       className={`landing-page-loader${loaded ? " landing-page-loader-hidden" : ""}`}
       role="status"
     >
-      <div aria-hidden="true" className="brand brand-light landing-loader-brand">
-        <span className="landing-loader-emblem-wrap">
-          <Image
-            alt=""
-            className="brand-emblem landing-loader-emblem-base"
-            height={50}
-            loading="eager"
-            src="/images/surecrest-emblem.png"
-            width={90}
-          />
-          <span className="landing-loader-trace landing-loader-trace-white" />
-          <span className="landing-loader-trace landing-loader-trace-gold" />
-        </span>
-        <span className="brand-word">
-          <span className="brand-name">
-            <span className="landing-loader-sure">SURE</span>
-            <span className="landing-loader-crest">CREST</span>
-          </span>
-          <span className="brand-caption">BANK</span>
-        </span>
-      </div>
+      <BrandLoader />
     </div>
   );
 }

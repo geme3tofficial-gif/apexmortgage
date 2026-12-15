@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import { createPortal } from "react-dom";
 import { useSyncExternalStore } from "react";
+import BrandLoaderGraphic from "@/components/brand-loader";
 import styles from "./dashboard.module.css";
 
 type ListingSkeletonProps = {
@@ -33,22 +33,8 @@ function BrandLoader() {
   if (!portalTarget) return null;
 
   return createPortal(
-    <div aria-hidden="true" className={styles.brandLoader}>
-      <div className={styles.brandLoaderContent}>
-        <span className={styles.brandLoaderMark}>
-          <span className={styles.brandLoaderRing} />
-          <Image
-            alt=""
-            className={styles.brandLoaderEmblem}
-            height={30}
-            src="/images/surecrest-emblem.png"
-            width={52}
-          />
-        </span>
-        <span className={styles.brandLoaderName}>
-          Surecrest <strong>Bank</strong>
-        </span>
-      </div>
+    <div aria-hidden="true" className="dashboard-loader-overlay">
+      <BrandLoaderGraphic />
     </div>,
     portalTarget,
   );

@@ -34,7 +34,7 @@ export default function LoginPage({
       description="Sign in with your 10-digit User ID and password. Not registered? Create an account to get started."
       eyebrow="Surecrest Online Banking"
       title="Sign on using your User ID"
-      translucent
+      panelStyle="login-glass"
     >
       <Suspense fallback={<AuthForm mode="login" />}>
         <LoginForm searchParams={searchParams} />

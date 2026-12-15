@@ -2597,76 +2597,6 @@
   border-top-width: 1px;
 }
 
-.brandLoader {
-  --gold: #c8a253;
-  --navy: #112b50;
-
-  background: transparent;
-  left: 50%;
-  pointer-events: none;
-  position: fixed;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: max-content;
-  z-index: 20;
-}
-
-.brandLoaderContent {
-  align-items: center;
-  background: transparent;
-  display: flex;
-  gap: 12px;
-  position: relative;
-}
-
-.brandLoaderMark {
-  align-items: center;
-  display: grid;
-  flex: 0 0 68px;
-  height: 68px;
-  justify-items: center;
-  position: relative;
-  width: 68px;
-}
-
-.brandLoaderName {
-  color: var(--navy);
-  font-size: 15px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.brandLoaderName strong {
-  font-weight: 750;
-}
-
-.brandLoaderRing {
-  animation: brandRingRotate 1.2s linear infinite;
-  border: 2px solid transparent;
-  border-radius: 50%;
-  border-right-color: var(--gold);
-  border-top-color: var(--navy);
-  height: 68px;
-  position: absolute;
-  width: 68px;
-  z-index: 0;
-}
-
-.brandLoaderEmblem {
-  filter: brightness(0) saturate(100%) invert(14%) sepia(26%) saturate(1830%) hue-rotate(177deg) brightness(91%) contrast(94%);
-  height: 30px;
-  object-fit: contain;
-  position: relative;
-  width: 52px;
-  z-index: 1;
-}
-
-@keyframes brandRingRotate {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @keyframes dashboardShimmer {
   0% {
     background-position: 100% 0;
@@ -2762,10 +2692,6 @@
   .dataRow,
   .overviewTable tbody tr,
   .skeletonBlock,
-  .brandLoaderRing {
-    animation: none;
-  }
-
   .overviewAction {
     transition: none;
   }
@@ -2774,8 +2700,4 @@
     background: #edf1f5;
   }
 
-  .brandLoaderRing {
-    border-bottom-color: var(--gold);
-    border-left-color: var(--navy);
-  }
 }
