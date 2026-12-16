@@ -1029,18 +1029,9 @@ export async function DELETE(
       auditAction: AdminAuditAction.USER_LOGIN_REMOVED,
       newValue: "LOGIN REMOVED",
     },
-    close_accounts: {
-      confirmation: "CLOSE ACCOUNTS",
-      auditAction: AdminAuditAction.USER_ACCOUNTS_CLOSED,
-      newValue: "ACCOUNTS CLOSED",
-    },
   };
 
-  if (
-    action !== "deactivate" &&
-    action !== "remove_login" &&
-    action !== "close_accounts"
-  ) {
+  if (action !== "deactivate" && action !== "remove_login") {
     return Response.json({ error: "Choose a supported account action." }, { status: 400 });
   }
 
@@ -1148,7 +1139,6 @@ export async function DELETE(
   const lockReasonByAction: Record<AdminUserAction, string> = {
     deactivate: "ADMIN_DEACTIVATED",
     remove_login: "ADMIN_LOGIN_REMOVED",
-    close_accounts: "ADMIN_ACCOUNTS_CLOSED",
   };
 
   let updated: boolean;
@@ -1183,17 +1173,6 @@ export async function DELETE(
         },
       });
 
-      if (selectedAction === "close_accounts") {
-        await transaction.account.updateMany({
-          where: { userId },
-          data: {
-            status: AccountStatus.CLOSED,
-            statusReason: "Closed by administrator.",
-            transferAccess: false,
-          },
-        });
-      }
-
       await transaction.user.update({
         where: { id: userId },
         data: { updatedAt: new Date() },
@@ -1205,10 +1184,7 @@ export async function DELETE(
           action: selectedDetails.auditAction,
           previousValue: previousSecurity?.lockReason?.slice(0, 32) ?? "UNLOCKED",
           newValue: selectedDetails.newValue,
-          changedFields:
-            selectedAction === "close_accounts"
-              ? "sign-in, account status, transfer access"
-              : "sign-in access",
+          changedFields: "sign-in access",
           reason: reason.trim(),
         },
       });

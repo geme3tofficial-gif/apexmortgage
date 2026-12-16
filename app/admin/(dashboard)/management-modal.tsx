@@ -1,12 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { currencyMinorUnits } from "@/lib/currencies";
 import {
   useCallback,
   useEffect,
   useRef,
   useState,
   type FormEvent,
+  type KeyboardEvent,
 } from "react";
 import styles from "../admin.module.css";
 
@@ -87,37 +89,51 @@ type UserDetails = {
   adjustmentNotifications: AdjustmentNotification[];
 };
 
-type AccountAction = "deactivate" | "remove_login" | "close_accounts";
+type AccountAction = "deactivate" | "remove_login";
+type ManagementTab = "profile" | "accounts" | "activity" | "actions";
+
+const managementTabs: Array<{ id: ManagementTab; label: string }> = [
+  { id: "profile", label: "Profile" },
+  { id: "accounts", label: "Accounts" },
+  { id: "activity", label: "Activity" },
+  { id: "actions", label: "Account actions" },
+];
 
 const accountActionCopy: Record<
   AccountAction,
   { label: string; description: string; confirmation: string }
 > = {
   deactivate: {
-    label: "1. Deactivate sign-in (reversible)",
+    label: "Deactivate sign-in (reversible)",
     description:
       "Blocks sign-in while retaining the profile, accounts, and financial history.",
     confirmation: "DEACTIVATE",
   },
   remove_login: {
-    label: "2. Remove sign-in identity",
+    label: "Remove sign-in identity",
     description:
       "Permanently removes the Supabase login. The profile, accounts, and financial history remain.",
     confirmation: "REMOVE LOGIN",
   },
-  close_accounts: {
-    label: "3. Remove sign-in and close accounts",
-    description:
-      "Permanently removes the login and closes linked accounts. Financial and audit history is retained.",
-    confirmation: "CLOSE ACCOUNTS",
-  },
 };
 
 function isAccountAction(value: string): value is AccountAction {
-  return (
-    value === "deactivate" ||
-    value === "remove_login" ||
-    value === "close_accounts"
+  return value === "deactivate" || value === "remove_login";
+}
+
+function getClosureTransferTargets(
+  account: ManagedAccount,
+  accounts: ManagedAccount[],
+) {
+  return accounts.filter(
+    (candidate) =>
+      candidate.id !== account.id &&
+      candidate.currency.trim() === account.currency.trim() &&
+      !candidate.isDemo &&
+      candidate.status === "ACTIVE" &&
+      candidate.verificationStatus === "VERIFIED" &&
+      candidate.transferAccess &&
+      !candidate.transferSuspended,
   );
 }
 
@@ -151,6 +167,11 @@ export default function ManagementModal({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
+  const [reviewStatuses, setReviewStatuses] = useState<Record<string, string>>({});
+  const [activeTab, setActiveTab] = useState<ManagementTab>(
+    focusAccountId ? "accounts" : "profile",
+  );
+  const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [accountAction, setAccountAction] =
     useState<AccountAction>("deactivate");
 
@@ -197,11 +218,11 @@ export default function ManagementModal({
   }, [router, userId]);
 
   useEffect(() => {
-    if (!data || !focusAccountId) return;
+    if (!data || !focusAccountId || activeTab !== "accounts") return;
     document
       .getElementById(`managed-account-${focusAccountId}`)
       ?.scrollIntoView({ block: "start" });
-  }, [data, focusAccountId]);
+  }, [activeTab, data, focusAccountId]);
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -260,6 +281,7 @@ export default function ManagementModal({
             verificationStatus: form.get("verificationStatus"),
             transferAccess: form.get("transferAccess") === "on",
             transferSuspended: form.get("transferSuspended") === "on",
+            closureDestinationAccountId: form.get("closureDestinationAccountId"),
             reason: form.get("reason"),
           }),
         },
@@ -268,6 +290,13 @@ export default function ManagementModal({
       if (!response.ok) {
         throw new Error(result.error ?? "Could not save this account review.");
       }
+      const savedStatus = form.get("status");
+      if (typeof savedStatus === "string") {
+        setReviewStatuses((current) => ({
+          ...current,
+          [account.id]: savedStatus,
+        }));
+      }
       await refreshAll();
       setMessage("Account review saved and audited.");
     } catch (reviewError) {
@@ -275,6 +304,57 @@ export default function ManagementModal({
         reviewError instanceof Error
           ? reviewError.message
           : "Could not save this account review.",
+      );
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function changeAccountMode(
+    event: FormEvent<HTMLFormElement>,
+    account: ManagedAccount,
+  ) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    setBusy(`mode:${account.id}`);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `/api/admin/accounts/${encodeURIComponent(account.id)}/mode`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            isDemo: !account.isDemo,
+            reason: form.get("reason"),
+          }),
+        },
+      );
+      const result = (await response.json()) as {
+        changed?: boolean;
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(result.error ?? "Could not change this account mode.");
+      }
+
+      formElement.reset();
+      setMessage(
+        result.changed
+          ? "Account mode changed, transfer access disabled, and the change audited."
+          : "Account mode was already up to date; no change was needed.",
+      );
+      await refreshAll().catch(() => {
+        setError("Mode change was saved and audited, but account details could not refresh.");
+      });
+    } catch (modeError) {
+      setError(
+        modeError instanceof Error
+          ? modeError.message
+          : "Could not change this account mode.",
       );
     } finally {
       setBusy("");
@@ -461,6 +541,28 @@ export default function ManagementModal({
     dialogRef.current?.close();
   };
 
+  function handleTabKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    let nextIndex: number;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % managementTabs.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + managementTabs.length) % managementTabs.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = managementTabs.length - 1;
+    } else {
+      return;
+    }
+
+    event.preventDefault();
+    setActiveTab(managementTabs[nextIndex].id);
+    tabButtonRefs.current[nextIndex]?.focus();
+  }
+
   return (
     <dialog
       aria-labelledby="management-modal-title"
@@ -503,6 +605,40 @@ export default function ManagementModal({
           </p>
         ) : (
           <>
+            <nav
+              aria-label="User management sections"
+              aria-orientation="horizontal"
+              className={styles.managementTabs}
+              role="tablist"
+            >
+              {managementTabs.map((tab, index) => (
+                <button
+                  aria-controls={`management-panel-${tab.id}`}
+                  aria-selected={activeTab === tab.id}
+                  className={styles.managementTab}
+                  id={`management-tab-${tab.id}`}
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  onKeyDown={(event) => handleTabKeyDown(event, index)}
+                  ref={(element) => {
+                    tabButtonRefs.current[index] = element;
+                  }}
+                  role="tab"
+                  tabIndex={activeTab === tab.id ? 0 : -1}
+                  type="button"
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </nav>
+            <div
+              aria-labelledby="management-tab-profile"
+              className={styles.managementTabPanel}
+              hidden={activeTab !== "profile"}
+              id="management-panel-profile"
+              role="tabpanel"
+              tabIndex={0}
+            >
             <section className={styles.modalSection}>
               <div className={styles.panelHeading}>
                 <div>
@@ -604,15 +740,25 @@ export default function ManagementModal({
                 </button>
               </form>
             </section>
+            </div>
 
+            <div
+              aria-labelledby="management-tab-accounts"
+              className={styles.managementTabPanel}
+              hidden={activeTab !== "accounts"}
+              id="management-panel-accounts"
+              role="tabpanel"
+              tabIndex={0}
+            >
             <section className={styles.modalSection}>
               <div className={styles.panelHeading}>
                 <div>
                   <h3>Accounts and review controls</h3>
                   <p>
-                    Balance credits and debits are demo-only, reason-required,
-                    and emailed to the user. Enabling transfer access does not
-                    enable real-money transfers in production.
+                    Status, verification, and transfer-access changes are
+                    reason-required and audited. Eligible wallet transfers are
+                    queued for administrator approval; demo balance adjustments
+                    are emailed to the user.
                   </p>
                 </div>
               </div>
@@ -633,8 +779,12 @@ export default function ManagementModal({
                             {account.accountNumber}
                           </h3>
                           <p>
-                            {account.isDemo ? "Demo account" : "Non-demo account"}{" "}
-                            · {account.currency} {account.balance}
+                            <span>
+                              {account.isDemo ? "Demo account" : "Non-demo account"}
+                            </span>
+                            <strong>
+                              {account.currency} {account.balance}
+                            </strong>
                           </p>
                         </div>
                         <div className={styles.statusGroup}>
@@ -709,7 +859,7 @@ export default function ManagementModal({
                         />
                         <Detail
                           label="Account mode"
-                          value={account.isDemo ? "Demo" : "Non-demo"}
+                          value={account.isDemo ? "Demo" : "Live"}
                         />
                         <Detail
                           label="Status reason"
@@ -725,15 +875,53 @@ export default function ManagementModal({
                         />
                       </dl>
                       <form
+                        className={styles.modeForm}
+                        key={`${account.id}-${account.isDemo}-${account.balance}`}
+                        onSubmit={(event) => void changeAccountMode(event, account)}
+                      >
+                        <p className={styles.inlineNotice}>
+                          Mode changes require a zero balance, are audited, and
+                          disable wallet transfer access. Access must be
+                          re-enabled separately after review.
+                        </p>
+                        <label>
+                          <span>Reason for mode change</span>
+                          <input
+                            maxLength={500}
+                            minLength={8}
+                            name="reason"
+                            required
+                          />
+                        </label>
+                        <button
+                          className={styles.primaryButton}
+                          disabled={busy !== "" || Number(account.balance) !== 0}
+                          type="submit"
+                        >
+                          {busy === `mode:${account.id}`
+                            ? "Saving..."
+                            : `Switch to ${account.isDemo ? "live" : "demo"} mode`}
+                        </button>
+                      </form>
+                      <form
                         className={styles.reviewForm}
-                        key={`${account.id}-${account.status}-${account.verificationStatus}-${account.transferAccess}-${account.transferSuspended}`}
+                        key={`${account.id}-${account.status}-${account.verificationStatus}-${account.transferAccess}-${account.transferSuspended}-${account.balance}-${account.isDemo}`}
                         onSubmit={(event) => void reviewAccount(event, account)}
                       >
                         <label>
                           <span>Account status</span>
-                          <select defaultValue={account.status} name="status">
+                          <select
+                            defaultValue={account.status}
+                            name="status"
+                            onChange={(event) =>
+                              setReviewStatuses((current) => ({
+                                ...current,
+                                [account.id]: event.target.value,
+                              }))
+                            }
+                          >
                             <option value="ACTIVE">Active</option>
-                            <option value="RESTRICTED">Restricted</option>
+                            <option value="RESTRICTED">Restricted / frozen</option>
                             <option value="CLOSED">Closed</option>
                           </select>
                         </label>
@@ -763,9 +951,59 @@ export default function ManagementModal({
                               name="transferSuspended"
                               type="checkbox"
                             />
-                            <span>Suspend outgoing transfers</span>
+                            <span>Suspend wallet transfers (send and receive)</span>
                           </label>
                         </div>
+                        {(reviewStatuses[account.id] ?? account.status) ===
+                          "CLOSED" &&
+                          Number(account.balance) > 0 &&
+                          (account.isDemo ? (
+                            <p className={styles.inlineNotice}>
+                              Demo funds cannot be transferred to a live account.
+                              Reduce this demo balance to zero before closing it.
+                            </p>
+                          ) : (
+                            <>
+                              <label className={styles.reasonField}>
+                                <span>
+                                  Transfer full balance to an eligible live account
+                                </span>
+                                <select
+                                  defaultValue=""
+                                  name="closureDestinationAccountId"
+                                  required
+                                >
+                                  <option value="">Choose destination account</option>
+                                  {getClosureTransferTargets(
+                                    account,
+                                    data.user.accounts,
+                                  ).map((candidate) => (
+                                    <option key={candidate.id} value={candidate.id}>
+                                      {candidate.accountType.toLowerCase()} ·{" "}
+                                      {candidate.currency} · account ending{" "}
+                                      {candidate.accountNumber.slice(-4)}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              {getClosureTransferTargets(
+                                account,
+                                data.user.accounts,
+                              ).length === 0 && (
+                                <p className={styles.inlineNotice}>
+                                  No eligible same-currency live account is available
+                                  for this customer.
+                                </p>
+                              )}
+                            </>
+                          ))}
+                        <p className={styles.inlineNotice}>
+                          Closing a funded live account transfers its full balance
+                          to the selected active, verified live account in the same
+                          currency. Demo balances must be reduced to zero.
+                          Restricted status blocks account activity; transfer
+                          suspension separately blocks wallet transfers.
+                        </p>
                         <label className={styles.reasonField}>
                           <span>Review reason</span>
                           <input
@@ -778,12 +1016,25 @@ export default function ManagementModal({
                         </label>
                         <button
                           className={styles.primaryButton}
-                          disabled={busy !== ""}
+                          disabled={
+                            busy !== "" ||
+                            ((reviewStatuses[account.id] ?? account.status) ===
+                              "CLOSED" &&
+                              Number(account.balance) > 0 &&
+                              (account.isDemo ||
+                                getClosureTransferTargets(
+                                  account,
+                                  data.user.accounts,
+                                ).length === 0))
+                          }
                           type="submit"
                         >
                           {busy === `review:${account.id}`
                             ? "Saving..."
-                            : "Save review"}
+                            : (reviewStatuses[account.id] ?? account.status) ===
+                                "CLOSED" && Number(account.balance) > 0
+                              ? "Transfer balance & close"
+                              : "Save review"}
                         </button>
                       </form>
                       {account.isDemo && account.status !== "CLOSED" && (
@@ -802,10 +1053,10 @@ export default function ManagementModal({
                             <span>Amount ({account.currency})</span>
                             <input
                               max="10000"
-                              min="0.01"
+                              min={1 / 10 ** currencyMinorUnits(account.currency)}
                               name="amount"
                               required
-                              step="0.01"
+                              step={1 / 10 ** currencyMinorUnits(account.currency)}
                               type="number"
                             />
                           </label>
@@ -848,7 +1099,16 @@ export default function ManagementModal({
                 </div>
               )}
             </section>
+            </div>
 
+            <div
+              aria-labelledby="management-tab-activity"
+              className={styles.managementTabPanel}
+              hidden={activeTab !== "activity"}
+              id="management-panel-activity"
+              role="tabpanel"
+              tabIndex={0}
+            >
             <section className={styles.modalSection}>
               <div className={styles.panelHeading}>
                 <div>
@@ -930,7 +1190,16 @@ export default function ManagementModal({
                 </ul>
               )}
             </section>
+            </div>
 
+            <div
+              aria-labelledby="management-tab-actions"
+              className={styles.managementTabPanel}
+              hidden={activeTab !== "actions"}
+              id="management-panel-actions"
+              role="tabpanel"
+              tabIndex={0}
+            >
             <section className={`${styles.modalSection} ${styles.accountActionSection}`}>
               <div className={styles.panelHeading}>
                 <div>
@@ -1014,6 +1283,7 @@ export default function ManagementModal({
                 </button>
               </form>
             </section>
+            </div>
           </>
         )}
       </div>

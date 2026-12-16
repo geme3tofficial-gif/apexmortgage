@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { currencyMinorUnits } from "@/lib/currencies";
 import DashboardModal from "./dashboard-modal";
 import DashboardIcon, { type DashboardIconName } from "./dashboard-icon";
 import { ListingSkeleton } from "./dashboard-skeleton";
@@ -20,23 +21,30 @@ type Account = {
   transferAccess: boolean;
   transferSuspended: boolean;
   isDemo: boolean;
+  rewardPoints: string;
 };
 
 type Recipient = {
   id: string;
   accountHolderName: string;
-  country: string;
   accountNumberLastFour: string;
   accountType: string;
+  internalAccountId: string | null;
+  internalAccount: { currency: string } | null;
+};
+
+type DashboardToast = {
+  kind: "error" | "success";
+  message: string;
 };
 
 type DashboardSummary = {
   user: { firstName: string; lastName: string };
-  demoActionsEnabled: boolean;
+  transferRequestsEnabled: boolean;
   accounts: Account[];
 };
 
-type ModalKind = "funding" | "transfer" | "support";
+type ModalKind = "transfer" | "support";
 type NavigationItem =
   | {
       kind: "link";
@@ -47,7 +55,7 @@ type NavigationItem =
     }
   | {
       kind: "action";
-      modal: "funding" | "transfer";
+      modal: "transfer";
       label: string;
       icon: DashboardIconName;
       section?: string;
@@ -60,7 +68,6 @@ const navigation: NavigationItem[] = [
   { kind: "link", href: "/dashboard/recipients", label: "Recipients", icon: "recipients" },
   { kind: "link", href: "/dashboard/cards", label: "Cards", icon: "cards" },
   { kind: "action", modal: "transfer", label: "Send money", section: "Transfer", icon: "send" },
-  { kind: "action", modal: "funding", label: "Add money", icon: "add" },
   { kind: "link", href: "/dashboard/support", label: "Support", icon: "support" },
   { kind: "link", href: "/dashboard/loans", label: "Apply for a loan", section: "Others", icon: "loan" },
   { kind: "link", href: "/dashboard/settings", label: "Settings", icon: "settings" },
@@ -81,28 +88,74 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const [recipientsLoading, setRecipientsLoading] = useState(false);
   const [addingRecipient, setAddingRecipient] = useState(false);
   const [recipientBusy, setRecipientBusy] = useState(false);
-  const [recipientId, setRecipientId] = useState("");
+  const [sourceAccountId, setSourceAccountId] = useState("");
+  const [destinationValue, setDestinationValue] = useState("");
   const [recipientNotice, setRecipientNotice] = useState("");
-  const [recipientDraft, setRecipientDraft] = useState({
-    accountHolderName: "",
-    country: "",
-    routingNumber: "",
-    accountNumber: "",
-    accountType: "",
-  });
-  const recipientCountryRef = useRef<HTMLSelectElement>(null);
+  const [recipientAccountNumber, setRecipientAccountNumber] = useState("");
+  const recipientAccountNumberRef = useRef<HTMLInputElement>(null);
   const recipientSelectRef = useRef<HTMLSelectElement>(null);
-  const transferMethodRef = useRef<HTMLSelectElement>(null);
-  const [modal, setModal] = useState<"funding" | "transfer" | "support" | null>(null);
+  const [modal, setModal] = useState<"transfer" | "support" | null>(null);
   const [profileMenuPath, setProfileMenuPath] = useState<string | null>(null);
+  const profileMenuWrapRef = useRef<HTMLDivElement>(null);
+  const profileToggleRef = useRef<HTMLButtonElement>(null);
   const [mobileNavPath, setMobileNavPath] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [toast, setToast] = useState<DashboardToast | null>(null);
   const [transferSuspensionNotice, setTransferSuspensionNotice] = useState(false);
   const [modalError, setModalError] = useState("");
   const menuOpen = profileMenuPath === pathname;
   const mobileNavOpen = mobileNavPath === pathname;
+  const rewardPoints =
+    summary?.accounts.reduce((total, account) => total + Number(account.rewardPoints), 0) ?? 0;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const dismissOnOutsidePointer = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !profileMenuWrapRef.current?.contains(event.target)
+      ) {
+        setProfileMenuPath(null);
+      }
+    };
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setProfileMenuPath(null);
+      profileToggleRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", dismissOnOutsidePointer);
+    document.addEventListener("keydown", dismissOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOnOutsidePointer);
+      document.removeEventListener("keydown", dismissOnEscape);
+    };
+  }, [menuOpen]);
+
+  useEffect(() => {
+    const showToast = (event: Event) => {
+      const detail = (event as CustomEvent<DashboardToast>).detail;
+      if (
+        !detail ||
+        (detail.kind !== "error" && detail.kind !== "success") ||
+        typeof detail.message !== "string" ||
+        !detail.message.trim()
+      ) {
+        return;
+      }
+      setToast({ kind: detail.kind, message: detail.message });
+    };
+    window.addEventListener("dashboard:toast", showToast);
+    return () => window.removeEventListener("dashboard:toast", showToast);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timeout = window.setTimeout(
+      () => setToast(null),
+      toast.kind === "error" ? 8000 : 5500,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [toast]);
 
   const loadSummary = useCallback(async () => {
     const response = await fetch("/api/account/dashboard", { cache: "no-store" });
@@ -131,36 +184,33 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   }, [router]);
 
   const openModal = useCallback(
-    (kind: "funding" | "transfer" | "support") => {
+    (kind: "transfer" | "support") => {
       setModalError("");
       setAddingRecipient(false);
       setRecipientNotice("");
-      setRecipientId("");
-      setRecipientDraft({
-        accountHolderName: "",
-        country: "",
-        routingNumber: "",
-        accountNumber: "",
-        accountType: "",
-      });
+      setSourceAccountId("");
+      setDestinationValue("");
+      setRecipientAccountNumber("");
       const hasSuspendedAccount = Boolean(
         kind === "transfer" &&
           summary?.accounts.some((account) => account.transferSuspended),
       );
-      setTransferSuspensionNotice(hasSuspendedAccount);
-      if (
+      const hasEligibleAccount = Boolean(
         kind === "transfer" &&
         summary &&
-        !summary.accounts.some(
+        summary.accounts.some(
           (account) =>
             account.verificationStatus === "VERIFIED" &&
-            account.isDemo &&
+            !account.isDemo &&
             account.transferAccess &&
             account.status === "ACTIVE" &&
             !account.transferSuspended,
-        ) &&
-        hasSuspendedAccount
-      ) {
+        ),
+      );
+      const isSuspendedWithoutEligibleAccount =
+        kind === "transfer" && hasSuspendedAccount && !hasEligibleAccount;
+      setTransferSuspensionNotice(isSuspendedWithoutEligibleAccount);
+      if (isSuspendedWithoutEligibleAccount) {
         return;
       }
       setRecipientsLoading(kind === "transfer");
@@ -174,17 +224,21 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     const refresh = () => {
       loadSummary().catch((loadError: unknown) => {
         if (active) {
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : "Could not load your account details. Refresh and try again.",
-          );
+          setToast({
+            kind: "error",
+            message:
+              loadError instanceof Error
+                ? loadError.message
+                : "Could not load your account details. Refresh and try again.",
+          });
         }
       });
     };
     refresh();
+    window.addEventListener("dashboard:refresh", refresh);
     return () => {
       active = false;
+      window.removeEventListener("dashboard:refresh", refresh);
     };
   }, [loadSummary]);
 
@@ -227,7 +281,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     function handleOpenModal(event: Event) {
       if (!(event instanceof CustomEvent)) return;
       const kind = event.detail as ModalKind;
-      if (kind === "funding" || kind === "transfer" || kind === "support") {
+      if (kind === "transfer" || kind === "support") {
         openModal(kind);
       }
     }
@@ -246,14 +300,26 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           router.replace("/login");
           return null;
         }
-        if (!response.ok) throw new Error("Could not load your recipients.");
-        return (await response.json()) as { recipients: Recipient[] };
+        const result = (await response.json()) as {
+          error?: string;
+          recipients?: Recipient[];
+        };
+        if (!response.ok) {
+          throw new Error(result.error ?? "Could not load your recipients.");
+        }
+        return result;
       })
       .then((result) => {
-        if (active && result) setRecipients(result.recipients);
+        if (active && result) setRecipients(result.recipients ?? []);
       })
-      .catch(() => {
-        if (active) setModalError("Could not load recipients. Close the dialog and try again.");
+      .catch((loadError: unknown) => {
+        if (active) {
+          setModalError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Could not load recipients. Close the dialog and try again.",
+          );
+        }
       })
       .finally(() => {
         if (active) setRecipientsLoading(false);
@@ -265,7 +331,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   }, [modal, router]);
 
   useEffect(() => {
-    if (addingRecipient) recipientCountryRef.current?.focus();
+    if (addingRecipient) recipientAccountNumberRef.current?.focus();
   }, [addingRecipient]);
 
   async function saveTransferRecipient() {
@@ -277,7 +343,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       const response = await fetch("/api/account/recipients", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(recipientDraft),
+        body: JSON.stringify({ accountNumber: recipientAccountNumber }),
       });
       const result = (await response.json()) as {
         error?: string;
@@ -292,17 +358,11 @@ export default function DashboardShell({ children }: { children: React.ReactNode
         savedRecipient,
         ...current.filter((recipient) => recipient.id !== savedRecipient.id),
       ]);
-      setRecipientId(savedRecipient.id);
-      setRecipientDraft({
-        accountHolderName: "",
-        country: "",
-        routingNumber: "",
-        accountNumber: "",
-        accountType: "",
-      });
+      setDestinationValue(`recipient:${savedRecipient.id}`);
+      setRecipientAccountNumber("");
       setAddingRecipient(false);
       setRecipientNotice("Recipient added and selected.");
-      requestAnimationFrame(() => transferMethodRef.current?.focus());
+      requestAnimationFrame(() => recipientSelectRef.current?.focus());
     } catch (actionError) {
       setModalError(
         actionError instanceof Error
@@ -314,43 +374,38 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     }
   }
 
-  async function submitDemoAction(event: FormEvent<HTMLFormElement>) {
+  async function submitTransferRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!modal) return;
+    if (modal !== "transfer") return;
     if (addingRecipient) {
       setModalError("Save or cancel the recipient before continuing.");
       return;
     }
 
     const formData = new FormData(event.currentTarget);
-    const isFunding = modal === "funding";
-    const body = isFunding
-      ? {
-          accountId: formData.get("accountId"),
-          amount: formData.get("amount"),
-          method: formData.get("method"),
-        }
-      : {
-          transferType: "external",
-          sourceAccountId: formData.get("sourceAccountId"),
-          recipientId: formData.get("recipientId"),
-          rail: formData.get("rail"),
-          amount: formData.get("amount"),
-          description: formData.get("description"),
-        };
+    const destinationValue = formData.get("destination");
+    const [destinationKind, destinationId] =
+      typeof destinationValue === "string"
+        ? destinationValue.split(":", 2)
+        : ["", ""];
+    const body = {
+      sourceAccountId: formData.get("sourceAccountId"),
+      ...(destinationKind === "account"
+        ? { destinationAccountId: destinationId }
+        : { recipientId: destinationKind === "recipient" ? destinationId : "" }),
+      amount: formData.get("amount"),
+      description: formData.get("description"),
+    };
 
     setBusy(true);
     setModalError("");
 
     try {
-      const response = await fetch(
-        isFunding ? "/api/account/funding" : "/api/account/transfers",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        },
-      );
+      const response = await fetch("/api/account/transfers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
       const result = (await response.json()) as { error?: string; code?: string };
       if (!response.ok) {
         if (result.code === "TRANSFER_SUSPENDED") {
@@ -358,22 +413,20 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           setTransferSuspensionNotice(true);
           return;
         }
-        throw new Error(result.error ?? "The demo action could not be completed.");
+        throw new Error(result.error ?? "Could not submit the transfer request.");
       }
 
       setModal(null);
-      setMessage(
-        isFunding
-          ? "Demo funding was recorded. No real money or cryptocurrency moved."
-          : "The simulated transfer was recorded. No real money was sent.",
-      );
+      setToast({
+        kind: "success",
+        message: "Transfer request submitted. Balances update after administrator approval.",
+      });
       window.dispatchEvent(new Event("dashboard:refresh"));
-      await loadSummary();
     } catch (actionError) {
       setModalError(
         actionError instanceof Error
           ? actionError.message
-          : "The demo action could not be completed.",
+          : "Could not submit the transfer request.",
       );
     } finally {
       setBusy(false);
@@ -383,7 +436,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   async function signOut() {
     const response = await fetch("/api/auth/logout", { method: "POST" });
     if (!response.ok) {
-      setError("Could not sign out. Please try again.");
+      setToast({ kind: "error", message: "Could not sign out. Please try again." });
       setProfileMenuPath(null);
       return;
     }
@@ -394,19 +447,30 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     summary?.accounts.filter(
       (account) =>
         account.verificationStatus === "VERIFIED" &&
-        account.isDemo &&
+        !account.isDemo &&
         account.transferAccess &&
         account.status === "ACTIVE" &&
         !account.transferSuspended,
     ) ?? [];
-  const transferAccounts =
-    summary?.accounts.filter(
-      (account) =>
-        account.isDemo &&
-        account.status === "ACTIVE" &&
-        account.verificationStatus === "VERIFIED" &&
-        (account.transferAccess || account.transferSuspended),
-    ) ?? [];
+  const sourceAccount = activeAccounts.find(
+    (account) => account.id === sourceAccountId,
+  );
+  const ownDestinationAccounts = sourceAccount
+    ? activeAccounts.filter(
+        (account) =>
+          account.id !== sourceAccount.id &&
+          account.currency === sourceAccount.currency,
+      )
+    : [];
+  const eligibleRecipients = sourceAccount
+    ? recipients.filter(
+        (recipient) =>
+          !recipient.internalAccount ||
+          recipient.internalAccount.currency === sourceAccount.currency,
+      )
+    : recipients;
+  const hasTransferDestination =
+    ownDestinationAccounts.length > 0 || eligibleRecipients.length > 0;
   const initials = summary
     ? `${summary.user.firstName.slice(0, 1)}${summary.user.lastName.slice(0, 1)}`.toUpperCase()
     : "A";
@@ -514,13 +578,14 @@ export default function DashboardShell({ children }: { children: React.ReactNode
             >
               Help
             </button>
-            <div className={styles.profileMenuWrap}>
+            <div className={styles.profileMenuWrap} ref={profileMenuWrapRef}>
               <button
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
                 aria-label={menuOpen ? "Close profile menu" : "Open profile menu"}
                 className={styles.profileToggle}
                 onClick={() => setProfileMenuPath(menuOpen ? null : pathname)}
+                ref={profileToggleRef}
                 type="button"
               >
                 <span className={styles.profileAvatar}>
@@ -528,10 +593,10 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                     <Image
                       alt={`${summary?.user.firstName ?? "User"}'s profile picture`}
                       className={styles.profileAvatarImage}
-                      height={36}
+                      height={40}
                       src={profileImageUrl}
                       unoptimized
-                      width={36}
+                      width={40}
                     />
                   ) : (
                     initials
@@ -540,6 +605,27 @@ export default function DashboardShell({ children }: { children: React.ReactNode
               </button>
               {menuOpen && (
                 <div className={styles.profileMenu} role="menu">
+                  <div className={styles.profileMenuHeader}>
+                    <div
+                      aria-label="Surecrest Bank Rewards"
+                      className={styles.profileRewards}
+                      role="group"
+                    >
+                      <strong>Surecrest Bank Rewards</strong>
+                      <span>
+                        {rewardPoints.toLocaleString("en-US", { maximumFractionDigits: 2 })} points
+                      </span>
+                    </div>
+                    <button
+                      aria-label="Close profile menu"
+                      className={styles.profileMenuClose}
+                      onClick={() => setProfileMenuPath(null)}
+                      role="menuitem"
+                      type="button"
+                    >
+                      ×
+                    </button>
+                  </div>
                   <Link
                     href="/dashboard/settings"
                     onClick={() => setProfileMenuPath(null)}
@@ -575,7 +661,25 @@ export default function DashboardShell({ children }: { children: React.ReactNode
         </header>
 
         <div className={styles.dashboardContent}>
-          {error && <p className={styles.alert} role="alert">{error}</p>}
+          {toast && (
+            <div
+              className={`${styles.dashboardToast} ${
+                toast.kind === "error"
+                  ? styles.dashboardToastError
+                  : styles.dashboardToastSuccess
+              }`}
+              role={toast.kind === "error" ? "alert" : "status"}
+            >
+              <span>{toast.message}</span>
+              <button
+                aria-label="Dismiss notification"
+                onClick={() => setToast(null)}
+                type="button"
+              >
+                ×
+              </button>
+            </div>
+          )}
           {transferSuspensionNotice && (
             <p className={styles.transferSuspensionBanner} role="alert">
               Your account has been temporarily suspended due to our money transfer policy.
@@ -585,19 +689,6 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                 aria-label="Dismiss suspension notice"
                 className={styles.dismissMessage}
                 onClick={() => setTransferSuspensionNotice(false)}
-                type="button"
-              >
-                ×
-              </button>
-            </p>
-          )}
-          {message && (
-            <p className={styles.success} role="status">
-              {message}
-              <button
-                aria-label="Dismiss message"
-                className={styles.dismissMessage}
-                onClick={() => setMessage("")}
                 type="button"
               >
                 ×
@@ -614,83 +705,38 @@ export default function DashboardShell({ children }: { children: React.ReactNode
             setModal(null);
             setModalError("");
           }}
-          title={
-            modal === "funding"
-              ? "Add money"
-              : modal === "transfer"
-                ? "Send money"
-                : "Support"
-          }
+          title={modal === "transfer" ? "Send money" : "Support"}
         >
           {modal === "support" ? (
             <SupportPanel />
           ) : (
-            <form className={styles.modalForm} onSubmit={(event) => void submitDemoAction(event)}>
+            <form className={styles.modalForm} onSubmit={(event) => void submitTransferRequest(event)}>
               <p className={styles.demoNotice}>
-                {summary?.demoActionsEnabled
-                  ? "Development simulation only. This will not move real funds."
-                  : "Transfers are disabled here. This app does not move real money."}
+                Wallet transfers are reviewed by an administrator. Balances update only after approval.
               </p>
-              {modal === "funding" ? (
-                <>
-                  <label className={styles.field}>
-                    <span>Deposit to</span>
-                    <select name="accountId" required>
-                      <option value="">Select an account</option>
-                      {transferAccounts.map((account) => (
-                        <option
-                          disabled={account.transferSuspended}
-                          key={account.id}
-                          value={account.id}
-                        >
-                          {account.accountType.toLowerCase()} · {account.currency}
-                          {account.transferSuspended ? " · temporarily suspended" : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <fieldset className={styles.choiceFieldset}>
-                    <legend>Funding method</legend>
-                    <label>
-                      <input disabled type="radio" value="bank_account" />
-                      <span>Bank account (unavailable)</span>
-                    </label>
-                    <label>
-                      <input defaultChecked name="method" type="radio" value="cryptocurrency" />
-                      <span>Simulated cryptocurrency deposit</span>
-                    </label>
-                  </fieldset>
-                  <label className={styles.field}>
-                    <span>Amount</span>
-                    <input
-                      max="10000"
-                      min="0.01"
-                      name="amount"
-                      placeholder="0.00"
-                      required
-                      step="0.01"
-                      type="number"
-                    />
-                  </label>
-                </>
-              ) : (
-                <>
+              <>
                   <label className={styles.field}>
                     <span>Send from</span>
-                    <select name="sourceAccountId" required>
+                    <select
+                      name="sourceAccountId"
+                      onChange={(event) => {
+                        setSourceAccountId(event.target.value);
+                        setDestinationValue("");
+                      }}
+                      required
+                      value={sourceAccountId}
+                    >
                       <option value="">Select an account</option>
                       {(summary?.accounts ?? []).map((account) => {
-                        const unavailableReason = getTransferUnavailableReason(
-                          account,
-                          summary?.demoActionsEnabled ?? false,
-                        );
+                        const unavailableReason = getTransferUnavailableReason(account);
                         return (
                           <option
                             disabled={Boolean(unavailableReason)}
                             key={account.id}
                             value={account.id}
                           >
-                            {account.accountType.toLowerCase()} · {account.currency}
+                            {summary?.user.firstName} {summary?.user.lastName}
+                            {" · "}{account.accountType.toLowerCase()} · {account.currency}
                             {" · "}•••• {account.accountNumberLastFour}
                             {unavailableReason ? ` · ${unavailableReason}` : ""}
                           </option>
@@ -698,35 +744,55 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                       })}
                     </select>
                   </label>
-                  {!summary?.demoActionsEnabled && (
-                    <p className={styles.inlineNotice}>
-                      Real-money transfers are not available here. This form only
-                      supports eligible development simulations.
-                    </p>
-                  )}
                   <div className={styles.recipientSelectRow}>
                     <label className={styles.field}>
-                      <span>Recipient</span>
+                      <span>Send to</span>
                       {recipientsLoading ? (
                         <ListingSkeleton
-                          label="recipients"
+                          label="eligible accounts"
                           rows={1}
                           showBrandLoader={false}
                         />
                       ) : (
                         <select
-                          name="recipientId"
-                          onChange={(event) => setRecipientId(event.target.value)}
+                          name="destination"
+                          onChange={(event) => setDestinationValue(event.target.value)}
                           ref={recipientSelectRef}
                           required
-                          value={recipientId}
+                          value={destinationValue}
                         >
-                          <option value="">Select a recipient</option>
-                          {recipients.map((recipient) => (
-                            <option key={recipient.id} value={recipient.id}>
-                              {recipient.accountHolderName} •••• {recipient.accountNumberLastFour}
-                            </option>
-                          ))}
+                          <option value="">Select an eligible account</option>
+                          {ownDestinationAccounts.length > 0 && (
+                            <optgroup label="Your accounts">
+                              {ownDestinationAccounts.map((account) => (
+                                <option
+                                  key={account.id}
+                                  value={`account:${account.id}`}
+                                >
+                                  {summary?.user.firstName} {summary?.user.lastName}
+                                  {" · "}{account.accountType.toLowerCase()}
+                                  {" · "}{account.currency}
+                                  {" · "}•••• {account.accountNumberLastFour}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          {eligibleRecipients.length > 0 && (
+                            <optgroup label="Saved recipients">
+                              {eligibleRecipients.map((recipient) => (
+                                <option
+                                  key={recipient.id}
+                                  value={`recipient:${recipient.id}`}
+                                >
+                                  {recipient.accountHolderName} · {recipient.accountType.toLowerCase()}
+                                  {recipient.internalAccount
+                                    ? ` · ${recipient.internalAccount.currency}`
+                                    : ""}
+                                  {" · "}•••• {recipient.accountNumberLastFour}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
                         </select>
                       )}
                     </label>
@@ -740,6 +806,9 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                       }}
                       type="button"
                     >
+                      <span aria-hidden="true" className={styles.addRecipientIcon}>
+                        <DashboardIcon name="add" />
+                      </span>
                       Add recipient
                     </button>
                   </div>
@@ -747,103 +816,19 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                     <section
                       aria-label="Add recipient"
                       className={styles.recipientEditor}
-                      onKeyDown={(event) => {
-                        if (
-                          event.key === "Enter" &&
-                          event.target instanceof HTMLInputElement
-                        ) {
-                          event.preventDefault();
-                          void saveTransferRecipient();
-                        }
-                      }}
                     >
                       <label className={styles.field}>
-                        <span>Country</span>
-                        <select
-                          onChange={(event) =>
-                            setRecipientDraft((draft) => ({
-                              ...draft,
-                              country: event.target.value,
-                            }))
-                          }
-                          ref={recipientCountryRef}
-                          required
-                          value={recipientDraft.country}
-                        >
-                          <option value="">Select a country</option>
-                          <option>Canada</option>
-                          <option>United States</option>
-                          <option>United Kingdom</option>
-                          <option>Germany</option>
-                          <option>France</option>
-                          <option>Australia</option>
-                          <option>Other</option>
-                        </select>
-                      </label>
-                      <label className={styles.field}>
-                        <span>First name of account holder</span>
+                        <span>Surecrest account number</span>
                         <input
                           autoComplete="off"
-                          maxLength={150}
-                          onChange={(event) =>
-                            setRecipientDraft((draft) => ({
-                              ...draft,
-                              accountHolderName: event.target.value,
-                            }))
-                          }
-                          required
-                          value={recipientDraft.accountHolderName}
-                        />
-                      </label>
-                      <label className={styles.field}>
-                        <span>Routing number</span>
-                        <input
-                          autoComplete="off"
+                          inputMode="numeric"
                           maxLength={34}
                           minLength={4}
-                          onChange={(event) =>
-                            setRecipientDraft((draft) => ({
-                              ...draft,
-                              routingNumber: event.target.value,
-                            }))
-                          }
+                          onChange={(event) => setRecipientAccountNumber(event.target.value)}
+                          ref={recipientAccountNumberRef}
                           required
-                          value={recipientDraft.routingNumber}
+                          value={recipientAccountNumber}
                         />
-                      </label>
-                      <label className={styles.field}>
-                        <span>Account number</span>
-                        <input
-                          autoComplete="off"
-                          maxLength={34}
-                          minLength={4}
-                          onChange={(event) =>
-                            setRecipientDraft((draft) => ({
-                              ...draft,
-                              accountNumber: event.target.value,
-                            }))
-                          }
-                          required
-                          value={recipientDraft.accountNumber}
-                        />
-                      </label>
-                      <label className={styles.field}>
-                        <span>Account type</span>
-                        <select
-                          onChange={(event) =>
-                            setRecipientDraft((draft) => ({
-                              ...draft,
-                              accountType: event.target.value,
-                            }))
-                          }
-                          required
-                          value={recipientDraft.accountType}
-                        >
-                          <option value="">Select account type</option>
-                          <option value="checking">Checking</option>
-                          <option value="savings">Savings</option>
-                          <option value="current">Current</option>
-                        </select>
                       </label>
                       <div className={styles.modalActions}>
                         <button
@@ -851,6 +836,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                           disabled={recipientBusy}
                           onClick={() => {
                             setAddingRecipient(false);
+                            setRecipientAccountNumber("");
                             requestAnimationFrame(() =>
                               recipientSelectRef.current?.focus(),
                             );
@@ -876,27 +862,18 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                     </p>
                   )}
                   <label className={styles.field}>
-                    <span>Transfer method</span>
-                    <select
-                      defaultValue="ach"
-                      name="rail"
-                      ref={transferMethodRef}
-                      required
-                    >
-                      <option value="ach">ACH</option>
-                      <option value="wire">Wire</option>
-                      <option value="swift">SWIFT</option>
-                    </select>
-                  </label>
-                  <label className={styles.field}>
                     <span>Amount</span>
                     <input
                       max="10000"
-                      min="0.01"
+                      min={sourceAccount?.currency
+                        ? 1 / 10 ** currencyMinorUnits(sourceAccount.currency)
+                        : "0.01"}
                       name="amount"
                       placeholder="0.00"
                       required
-                      step="0.01"
+                      step={sourceAccount?.currency
+                        ? 1 / 10 ** currencyMinorUnits(sourceAccount.currency)
+                        : "0.01"}
                       type="number"
                     />
                   </label>
@@ -904,16 +881,19 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                     <span>Transaction description</span>
                     <input maxLength={255} name="description" placeholder="Optional" />
                   </label>
-                  {!recipientsLoading && !modalError && recipients.length === 0 && (
+                  {!recipientsLoading && !modalError && !hasTransferDestination && (
                     <p className={styles.inlineNotice}>
-                      Add a recipient before sending money.{" "}
+                      No other eligible same-currency account or saved recipient is available.{" "}
+                      <Link href="/dashboard/accounts" onClick={() => setModal(null)}>
+                        Open another account
+                      </Link>
+                      {" "}or{" "}
                       <Link href="/dashboard/recipients" onClick={() => setModal(null)}>
-                        Manage recipients
+                        manage recipients
                       </Link>
                     </p>
                   )}
                 </>
-              )}
               {modalError && <p className={styles.alert} role="alert">{modalError}</p>}
               <div className={styles.modalActions}>
                 <button
@@ -928,9 +908,10 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                   disabled={
                     busy ||
                     recipientsLoading ||
-                    !summary?.demoActionsEnabled ||
+                    !summary?.transferRequestsEnabled ||
                     activeAccounts.length === 0 ||
-                    (modal === "transfer" && recipients.length === 0)
+                    !hasTransferDestination ||
+                    !destinationValue
                   }
                   type="submit"
                 >
@@ -945,15 +926,11 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   );
 }
 
-function getTransferUnavailableReason(
-  account: Account,
-  demoActionsEnabled: boolean,
-) {
+function getTransferUnavailableReason(account: Account) {
   if (account.status !== "ACTIVE") return account.status.toLowerCase();
   if (account.transferSuspended) return "temporarily suspended";
   if (account.verificationStatus !== "VERIFIED") return "pending verification";
-  if (!account.isDemo) return "production transfers unavailable";
+  if (account.isDemo) return "demo account unavailable";
   if (!account.transferAccess) return "transfer access disabled";
-  if (!demoActionsEnabled) return "development simulations unavailable";
   return null;
 }

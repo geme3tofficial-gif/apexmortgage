@@ -1,6 +1,7 @@
 import { AccountStatus, SecurityEventType } from "@/generated/prisma/client";
 import { isSameOriginRequest } from "@/lib/admin/auth";
 import { readJsonObject, readString } from "@/lib/dashboard/request";
+import { isMoneyMovementSchemaNotReady } from "@/lib/money-movements";
 import { prisma } from "@/lib/prisma";
 import { getRequestActivityMetadata } from "@/lib/security/request-metadata";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -176,8 +177,22 @@ export async function POST(request: Request) {
     });
   });
 
+  let branchStaffActive = false;
+  try {
+    const branchStaff = await prisma.branchStaff.findUnique({
+      where: { userId },
+      select: { isActive: true },
+    });
+    branchStaffActive = Boolean(branchStaff?.isActive);
+  } catch (branchLookupError) {
+    if (!isMoneyMovementSchemaNotReady(branchLookupError)) throw branchLookupError;
+  }
+
   return Response.json(
-    { success: true },
+    {
+      success: true,
+      ...(branchStaffActive ? { redirectTo: "/branch" } : {}),
+    },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

@@ -22,12 +22,24 @@ export async function GET(request: Request) {
 
   const transactions = await prisma.ledgerTransaction.findMany({
     where: {
-      entries: {
-        some: {
-          account: { userId: auth.userId },
-          ...(direction ? { direction } : {}),
+      OR: [
+        {
+          entries: {
+            some: {
+              account: { userId: auth.userId },
+              ...(direction ? { direction } : {}),
+            },
+          },
         },
-      },
+        {
+          currencyWalletEntries: {
+            some: {
+              wallet: { userId: auth.userId },
+              ...(direction ? { direction } : {}),
+            },
+          },
+        },
+      ],
       ...(search
         ? { reason: { contains: search, mode: "insensitive" as const } }
         : {}),
@@ -55,6 +67,14 @@ export async function GET(request: Request) {
           branchCashAccount: { select: { name: true } },
         },
       },
+      currencyWalletEntries: {
+        where: { wallet: { userId: auth.userId } },
+        select: {
+          direction: true,
+          amount: true,
+          wallet: { select: { currency: true } },
+        },
+      },
     },
   });
 
@@ -68,16 +88,26 @@ export async function GET(request: Request) {
         branchName:
           transaction.entries.find((entry) => entry.branchCashAccount)
             ?.branchCashAccount?.name ?? null,
-        entries: transaction.entries.flatMap((entry) =>
+        entries: [
+          ...transaction.entries.flatMap((entry) =>
           entry.account
             ? [{
                 direction: entry.direction,
                 amount: entry.amount.toString(),
                 currency: entry.account.currency,
                 accountNumberLastFour: entry.account.accountNumber.slice(-4),
+                accountLabel: `•••• ${entry.account.accountNumber.slice(-4)}`,
               }]
             : [],
-        ),
+          ),
+          ...transaction.currencyWalletEntries.map((entry) => ({
+            direction: entry.direction,
+            amount: entry.amount.toString(),
+            currency: entry.wallet.currency.trim(),
+            accountNumberLastFour: "",
+            accountLabel: `FX wallet · ${entry.wallet.currency.trim()}`,
+          })),
+        ],
       })),
     },
     { headers: { "Cache-Control": "no-store" } },

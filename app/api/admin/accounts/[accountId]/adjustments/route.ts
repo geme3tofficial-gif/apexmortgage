@@ -8,6 +8,7 @@ import {
 } from "@/generated/prisma/client";
 import { randomUUID } from "node:crypto";
 import { getAuthenticatedUserId, isSameOriginRequest } from "@/lib/admin/auth";
+import { currencyMinorUnits } from "@/lib/currencies";
 import { prisma } from "@/lib/prisma";
 import { isDemoModeEnabled } from "@/lib/security/demo-mode";
 import {
@@ -137,6 +138,9 @@ export async function POST(
 
     if (!account || !account.isDemo) {
       return { error: "Only synthetic demo accounts can be adjusted." };
+    }
+    if (amount.decimalPlaces() > currencyMinorUnits(account.currency.trim())) {
+      return { error: "Yen adjustment amounts must be whole numbers." };
     }
 
     if (account.status === AccountStatus.CLOSED) {

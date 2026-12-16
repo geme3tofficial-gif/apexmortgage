@@ -8,15 +8,19 @@ import {
 } from "@/generated/prisma/client";
 import { randomUUID } from "node:crypto";
 import { getAuthenticatedUserId, isSameOriginRequest } from "@/lib/admin/auth";
+import { currencyMinorUnits } from "@/lib/currencies";
 import { prisma } from "@/lib/prisma";
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const maximumBalance = new Prisma.Decimal("99999999999999999.99");
 const branchFundingTypes = [
+  LedgerTransactionType.BRANCH_OPENING_BALANCE,
   LedgerTransactionType.COUNTER_DEPOSIT,
   LedgerTransactionType.COUNTER_WITHDRAWAL,
 ];
+
+class FundingConflictError extends Error {}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -72,17 +76,25 @@ export async function GET(request: Request) {
     );
   }
 
-  const search = new URL(request.url).searchParams
-    .get("q")
-    ?.trim()
-    .slice(0, 100) ?? "";
+  const searchParams = new URL(request.url).searchParams;
+  const search = searchParams.get("q")?.trim().slice(0, 100) ?? "";
+  const branchId = searchParams.get("branchId")?.trim() ?? "";
+  if (branchId && !uuidPattern.test(branchId)) {
+    return Response.json({ error: "Invalid branch selection." }, { status: 400 });
+  }
   const fundingData = await Promise.all([
     prisma.branchCashAccount.findMany({
+      where: { isActive: true },
       orderBy: { name: "asc" },
       select: { id: true, name: true, currency: true, balance: true },
     }),
     prisma.ledgerTransaction.findMany({
-      where: { type: { in: branchFundingTypes } },
+      where: {
+        type: { in: branchFundingTypes },
+        ...(branchId
+          ? { entries: { some: { branchCashAccountId: branchId } } }
+          : {}),
+      },
       orderBy: { createdAt: "desc" },
       take: 100,
       select: {
@@ -310,7 +322,13 @@ export async function POST(request: Request) {
       }),
       transaction.branchCashAccount.findUnique({
         where: { id: branchCashAccountId },
-        select: { id: true, name: true, currency: true, balance: true },
+        select: {
+          id: true,
+          name: true,
+          currency: true,
+          balance: true,
+          isActive: true,
+        },
       }),
     ]);
 
@@ -325,13 +343,19 @@ export async function POST(request: Request) {
     if (!branch) {
       return { error: "The selected branch cash account is unavailable." };
     }
+    if (!branch.isActive) {
+      return { error: "The selected branch is archived and cannot process transactions." };
+    }
     if (account.currency.trim() !== branch.currency.trim()) {
       return { error: "The customer account and branch must use the same currency." };
+    }
+    if (amount.decimalPlaces() > currencyMinorUnits(account.currency.trim())) {
+      return { error: "Yen amounts must be whole numbers." };
     }
     if (direction === "DEBIT" && account.balance.lt(amount)) {
       return { error: "The customer account has insufficient funds." };
     }
-    if (direction === "DEBIT" && branch.balance.lt(amount)) {
+    if (direction === "CREDIT" && branch.balance.lt(amount)) {
       return { error: "The branch cash account has insufficient funds." };
     }
 
@@ -341,8 +365,8 @@ export async function POST(request: Request) {
         : account.balance.sub(amount);
     const branchBalance =
       direction === "CREDIT"
-        ? branch.balance.add(amount)
-        : branch.balance.sub(amount);
+        ? branch.balance.sub(amount)
+        : branch.balance.add(amount);
 
     if (accountBalance.gt(maximumBalance) || branchBalance.gt(maximumBalance)) {
       return { error: "The resulting balance exceeds the supported account limit." };
@@ -360,7 +384,9 @@ export async function POST(request: Request) {
       data: { balance: accountBalance },
     });
     if (accountUpdate.count !== 1) {
-      throw new Error("The customer account changed during processing. Refresh and retry.");
+      throw new FundingConflictError(
+        "The customer account changed during processing. Refresh and retry.",
+      );
     }
 
     const branchUpdate = await transaction.branchCashAccount.updateMany({
@@ -368,11 +394,14 @@ export async function POST(request: Request) {
         id: branch.id,
         balance: branch.balance,
         currency: account.currency,
+        isActive: true,
       },
       data: { balance: branchBalance },
     });
     if (branchUpdate.count !== 1) {
-      throw new Error("The branch cash account changed during processing. Refresh and retry.");
+      throw new FundingConflictError(
+        "The branch cash account changed during processing. Refresh and retry.",
+      );
     }
 
     const customerDirection =
@@ -437,12 +466,18 @@ export async function POST(request: Request) {
     };
   }).catch((error: unknown) => {
     if (isFundingSchemaNotReady(error)) return { schemaNotReady: true as const };
+    if (error instanceof FundingConflictError) {
+      return { error: error.message, conflict: true as const };
+    }
     throw error;
   });
 
   if ("schemaNotReady" in result) return fundingSchemaNotReadyResponse();
   if ("error" in result) {
-    return Response.json({ error: result.error }, { status: 400 });
+    return Response.json(
+      { error: result.error },
+      { status: "conflict" in result ? 409 : 400 },
+    );
   }
 
   return Response.json(result, {

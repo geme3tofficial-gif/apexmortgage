@@ -1,5 +1,6 @@
 import { SecurityEventType } from "@/generated/prisma/client";
 import { isSameOriginRequest } from "@/lib/admin/auth";
+import { isMoneyMovementSchemaNotReady } from "@/lib/money-movements";
 import { prisma } from "@/lib/prisma";
 import { getRequestActivityMetadata } from "@/lib/security/request-metadata";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -250,7 +251,7 @@ export async function POST(request: Request) {
 
   const currentSecurity = await prisma.userSecurity.findUnique({
     where: { userId: signedInUserId },
-    select: { lockedAt: true },
+    select: { lockedAt: true, lastCountryCode: true },
   });
 
   if (currentSecurity?.lockedAt) {
@@ -288,6 +289,95 @@ export async function POST(request: Request) {
     return Response.json(
       { error: "Sign-in verification is temporarily unavailable." },
       { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  let branchStaff: { isActive: boolean } | null = null;
+  try {
+    branchStaff = await prisma.branchStaff.findUnique({
+      where: { userId: signedInUserId },
+      select: { isActive: true },
+    });
+  } catch (branchLookupError) {
+    if (!isMoneyMovementSchemaNotReady(branchLookupError)) {
+      throw branchLookupError;
+    }
+  }
+
+  if (branchStaff) {
+    if (!branchStaff.isActive) {
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) {
+        throw new Error("Could not clear the disabled branch staff session.", {
+          cause: signOutError,
+        });
+      }
+      return Response.json(
+        { error: "Branch staff access has been disabled. Contact an administrator." },
+        { status: 403 },
+      );
+    }
+
+    const countryChanged = Boolean(
+      metadata.countryCode &&
+        currentSecurity?.lastCountryCode &&
+        metadata.countryCode !== currentSecurity.lastCountryCode,
+    );
+    await prisma.$transaction(async (transaction) => {
+      await transaction.userSecurity.upsert({
+        where: { userId: signedInUserId },
+        create: {
+          userId: signedInUserId,
+          lastCountryCode: metadata.countryCode,
+        },
+        update: {
+          failedLoginCount: 0,
+          ...(metadata.countryCode
+            ? { lastCountryCode: metadata.countryCode }
+            : {}),
+        },
+      });
+      if (countryChanged && metadata.countryCode) {
+        await transaction.account.updateMany({
+          where: {
+            userId: signedInUserId,
+            status: { not: "CLOSED" },
+            transferSuspended: false,
+          },
+          data: {
+            transferSuspended: true,
+            transferSuspensionReason:
+              "New-country sign-in requires administrator review.",
+          },
+        });
+        await transaction.securityEvent.create({
+          data: {
+            userId: signedInUserId,
+            eventType: SecurityEventType.COUNTRY_CHANGE_FROZEN,
+            ipAddress: metadata.ipAddress,
+            ipSource: metadata.ipSource,
+            countryCode: metadata.countryCode,
+            userAgent: metadata.userAgent,
+            summary: `New-country sign-in detected (${currentSecurity?.lastCountryCode} to ${metadata.countryCode}); outgoing transfers restricted.`,
+          },
+        });
+      }
+      await transaction.securityEvent.create({
+        data: {
+          userId: signedInUserId,
+          eventType: SecurityEventType.LOGIN_SUCCEEDED,
+          ipAddress: metadata.ipAddress,
+          ipSource: metadata.ipSource,
+          countryCode: metadata.countryCode,
+          userAgent: metadata.userAgent,
+          summary: "Branch staff password sign-in succeeded.",
+        },
+      });
+    });
+
+    return Response.json(
+      { authenticated: true, redirectTo: "/branch" },
+      { headers: { "Cache-Control": "no-store" } },
     );
   }
 

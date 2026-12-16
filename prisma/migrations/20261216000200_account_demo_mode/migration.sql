@@ -1,0 +1,1 @@
+ALTER TYPE "admin_audit_action" ADD VALUE 'ACCOUNT_DEMO_MODE_CHANGED';

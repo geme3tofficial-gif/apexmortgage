@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { currencyMinorUnits } from "@/lib/currencies";
 import { ListingSkeleton } from "../dashboard-skeleton";
 import styles from "../dashboard.module.css";
 
@@ -16,6 +17,7 @@ type Transaction = {
     amount: string;
     currency: string;
     accountNumberLastFour: string;
+    accountLabel: string;
   }>;
 };
 
@@ -73,7 +75,7 @@ export default function TransactionsPage() {
 
   function exportTransactions() {
     const rows = [
-      ["Date", "Type", "Description", "Branch", "Direction", "Amount", "Currency", "Account number"],
+      ["Date", "Type", "Description", "Branch", "Direction", "Amount", "Currency", "Account or wallet"],
       ...transactions.flatMap((transaction) =>
         transaction.entries.map((entry) => [
           transaction.createdAt,
@@ -83,7 +85,7 @@ export default function TransactionsPage() {
           entry.direction,
           entry.amount,
           entry.currency,
-          `•••• ${entry.accountNumberLastFour}`,
+          entry.accountLabel,
         ]),
       ),
     ];
@@ -171,10 +173,10 @@ export default function TransactionsPage() {
                       <span className={styles.pill}>{entry.direction.toLowerCase()}</span>{" "}
                       {entry.currency}{" "}
                       {Number(entry.amount).toLocaleString("en-US", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
+                        minimumFractionDigits: currencyMinorUnits(entry.currency),
+                        maximumFractionDigits: currencyMinorUnits(entry.currency),
                       })}{" "}
-                      · •••• {entry.accountNumberLastFour}
+                      · {entry.accountLabel}
                     </small>
                   ))}
                 </div>

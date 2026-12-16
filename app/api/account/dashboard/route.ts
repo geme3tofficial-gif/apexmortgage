@@ -1,7 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { authorizeDashboardRequest } from "@/lib/dashboard/request";
 import { prisma } from "@/lib/prisma";
-import { isDemoModeEnabled } from "@/lib/security/demo-mode";
 
 function getErrorDetails(error: unknown) {
   if (!(error instanceof Error)) {
@@ -62,7 +61,12 @@ export async function GET(request: Request) {
         select: { lockedAt: true, lockReason: true },
       }),
       prisma.ledgerTransaction.findMany({
-        where: { entries: { some: { account: { userId } } } },
+        where: {
+          OR: [
+            { entries: { some: { account: { userId } } } },
+            { currencyWalletEntries: { some: { wallet: { userId } } } },
+          ],
+        },
         orderBy: { createdAt: "desc" },
         take: 20,
         select: {
@@ -80,6 +84,14 @@ export async function GET(request: Request) {
               },
             },
           },
+          currencyWalletEntries: {
+            where: { wallet: { userId } },
+            select: {
+              direction: true,
+              amount: true,
+              wallet: { select: { currency: true } },
+            },
+          },
         },
       }),
       prisma.$queryRaw<Array<{ month: Date; currency: string; amount: string }>>`
@@ -88,8 +100,10 @@ export async function GET(request: Request) {
                SUM(entries.amount)::text AS amount
         FROM ledger_entries AS entries
         INNER JOIN accounts ON accounts.id = entries.account_id
+        INNER JOIN ledger_transactions ON ledger_transactions.id = entries.transaction_id
         WHERE accounts.user_id = ${userId}::uuid
           AND entries.direction = 'DEBIT'
+          AND ledger_transactions.type <> 'currency_conversion'
           AND entries.created_at >= ${firstMonth}
         GROUP BY date_trunc('month', entries.created_at), accounts.currency
         ORDER BY month ASC
@@ -109,84 +123,93 @@ export async function GET(request: Request) {
 
     return Response.json(
       {
-      user: {
-        loginId: user.loginId,
-        firstName: user.firstName,
-        lastName: user.lastName,
-      },
-      security: {
-        locked: Boolean(security?.lockedAt),
-        lockReason: security?.lockReason ?? null,
-      },
-      demoActionsEnabled:
-        isDemoModeEnabled() &&
-        user.accounts.some(
+        user: {
+          loginId: user.loginId,
+          firstName: user.firstName,
+          lastName: user.lastName,
+        },
+        security: {
+          locked: Boolean(security?.lockedAt),
+          lockReason: security?.lockReason ?? null,
+        },
+        transferRequestsEnabled: user.accounts.some(
           (account) =>
-            account.isDemo &&
+            !account.isDemo &&
             account.status === "ACTIVE" &&
             account.verificationStatus === "VERIFIED" &&
-            account.transferAccess,
+            account.transferAccess &&
+            !account.transferSuspended,
         ),
-      accounts: user.accounts.map(
-        ({
-          accountNumber,
-          balance,
-          spendingLimit,
-          rewardPoints,
-          homeLoanBalance,
-          cashCardBalance,
-          autoLoanBalance,
-          spent,
-          percentUsage,
-          id,
-          accountType,
-          currency,
-          status,
-          verificationStatus,
-          transferAccess,
-          transferSuspended,
-          isDemo,
-        }) => ({
-          id,
-          accountNumberLastFour: accountNumber.slice(-4),
-          accountType,
-          currency,
-          balance: balance.toString(),
-          spendingLimit: spendingLimit?.toString() ?? null,
-          rewardPoints: rewardPoints.toString(),
-          homeLoanBalance: homeLoanBalance.toString(),
-          cashCardBalance: cashCardBalance.toString(),
-          autoLoanBalance: autoLoanBalance.toString(),
-          spent: spent.toString(),
-          percentUsage: percentUsage?.toString() ?? null,
-          status,
-          verificationStatus,
-          transferAccess,
-          transferSuspended,
-          isDemo,
-        }),
-      ),
-      transactions: transactions.map((transaction) => ({
-        id: transaction.id,
-        type: transaction.type,
-        reason: transaction.reason,
-        createdAt: transaction.createdAt.toISOString(),
-        entries: transaction.entries.flatMap((entry) =>
-          entry.account
-            ? [{
-                direction: entry.direction,
-                amount: entry.amount.toString(),
-                currency: entry.account.currency,
-                accountNumberLastFour: entry.account.accountNumber.slice(-4),
-              }]
-            : [],
+        accounts: user.accounts.map(
+          ({
+            accountNumber,
+            balance,
+            spendingLimit,
+            rewardPoints,
+            homeLoanBalance,
+            cashCardBalance,
+            autoLoanBalance,
+            spent,
+            percentUsage,
+            id,
+            accountType,
+            currency,
+            status,
+            verificationStatus,
+            transferAccess,
+            transferSuspended,
+            isDemo,
+          }) => ({
+            id,
+            accountNumberLastFour: accountNumber.slice(-4),
+            accountType,
+            currency,
+            balance: balance.toString(),
+            spendingLimit: spendingLimit?.toString() ?? null,
+            rewardPoints: rewardPoints.toString(),
+            homeLoanBalance: homeLoanBalance.toString(),
+            cashCardBalance: cashCardBalance.toString(),
+            autoLoanBalance: autoLoanBalance.toString(),
+            spent: spent.toString(),
+            percentUsage: percentUsage?.toString() ?? null,
+            status,
+            verificationStatus,
+            transferAccess,
+            transferSuspended,
+            isDemo,
+          }),
         ),
-      })),
-      spendingByMonth: spendingRows.map((row) => ({
-        month: row.month.toISOString(),
-        currency: row.currency.trim(),
-        amount: row.amount,
-      })),
+        transactions: transactions.map((transaction) => ({
+          id: transaction.id,
+          type: transaction.type,
+          reason: transaction.reason,
+          createdAt: transaction.createdAt.toISOString(),
+          entries: [
+            ...transaction.entries.flatMap((entry) =>
+            entry.account
+              ? [{
+                  direction: entry.direction,
+                  amount: entry.amount.toString(),
+                  currency: entry.account.currency,
+                  accountNumberLastFour: entry.account.accountNumber.slice(-4),
+                  accountLabel: `•••• ${entry.account.accountNumber.slice(-4)}`,
+                }]
+              : [],
+            ),
+            ...transaction.currencyWalletEntries.map((entry) => ({
+              direction: entry.direction,
+              amount: entry.amount.toString(),
+              currency: entry.wallet.currency.trim(),
+              accountNumberLastFour: "",
+              accountLabel: `FX wallet · ${entry.wallet.currency.trim()}`,
+            })),
+          ],
+        })),
+        spendingByMonth: spendingRows.map((row) => ({
+          month: row.month.toISOString(),
+          currency: row.currency.trim(),
+          amount: row.amount,
+        })),
       },
       { headers: { "Cache-Control": "no-store" } },
     );

@@ -23,8 +23,14 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           <Link className={styles.navLink} href="/admin/users">
             Users
           </Link>
-          <Link className={styles.navLink} href="/admin/funding">
-            Funding
+          <Link className={styles.navLink} href="/admin/accounts">
+            Accounts
+          </Link>
+          <Link className={styles.navLink} href="/admin/branches">
+            Branches
+          </Link>
+          <Link className={styles.navLink} href="/admin/money-movements">
+            Requests &amp; staff
           </Link>
           <Link className={styles.navLink} href="/admin/security">
             Security

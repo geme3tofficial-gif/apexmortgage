@@ -2,13 +2,11 @@ import "server-only";
 
 import { getResendClient } from "@/lib/email/resend";
 
-export type AdminUserAction = "deactivate" | "remove_login" | "close_accounts";
+export type AdminUserAction = "deactivate" | "remove_login";
 
 const actionMessages: Record<AdminUserAction, string> = {
   deactivate: "An administrator requested a temporary deactivation of online sign-in.",
   remove_login: "An administrator requested removal of your online sign-in identity.",
-  close_accounts:
-    "An administrator requested removal of your online sign-in and closure of your Apex accounts.",
 };
 
 export async function sendAdminUserActionNotice(

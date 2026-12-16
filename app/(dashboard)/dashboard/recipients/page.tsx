@@ -9,10 +9,9 @@ import styles from "../dashboard.module.css";
 type Recipient = {
   id: string;
   accountHolderName: string;
-  country: string;
-  routingNumberLastFour: string;
   accountNumberLastFour: string;
   accountType: string;
+  internalAccount: { currency: string } | null;
   createdAt: string;
 };
 
@@ -59,7 +58,7 @@ export default function RecipientsPage() {
   const filteredRecipients = useMemo(() => {
     const query = search.trim().toLowerCase();
     return recipients.filter((recipient) =>
-      `${recipient.accountHolderName} ${recipient.country} ${recipient.accountNumberLastFour}`
+      `${recipient.accountHolderName} ${recipient.accountType} ${recipient.internalAccount?.currency ?? ""} ${recipient.accountNumberLastFour}`
         .toLowerCase()
         .includes(query),
     );
@@ -76,13 +75,7 @@ export default function RecipientsPage() {
       const response = await fetch("/api/account/recipients", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          accountHolderName: formData.get("accountHolderName"),
-          country: formData.get("country"),
-          routingNumber: formData.get("routingNumber"),
-          accountNumber: formData.get("accountNumber"),
-          accountType: formData.get("accountType"),
-        }),
+        body: JSON.stringify({ accountNumber: formData.get("accountNumber") }),
       });
       const result = (await response.json()) as {
         error?: string;
@@ -92,10 +85,12 @@ export default function RecipientsPage() {
 
       form.reset();
       setIsAdding(false);
-      setMessage(
-        "Recipient added. Only the last four digits of bank identifiers are retained; transfers are simulated.",
-      );
-      await loadRecipients();
+      setMessage("Surecrest account recipient added.");
+      try {
+        await loadRecipients();
+      } catch {
+        setError("Recipient added, but the list could not be refreshed.");
+      }
     } catch (actionError) {
       setError(
         actionError instanceof Error ? actionError.message : "Could not add this recipient.",
@@ -120,7 +115,11 @@ export default function RecipientsPage() {
       if (!response.ok) throw new Error(result.error ?? "Could not remove this recipient.");
       setDeleteTarget(null);
       setMessage("Recipient removed.");
-      await loadRecipients();
+      try {
+        await loadRecipients();
+      } catch {
+        setError("Recipient removed, but the list could not be refreshed.");
+      }
     } catch (actionError) {
       setError(
         actionError instanceof Error ? actionError.message : "Could not remove this recipient.",
@@ -136,7 +135,7 @@ export default function RecipientsPage() {
         <div>
           <p className={styles.eyebrow}>Manage payees</p>
           <h1>Recipients</h1>
-          <p>Add and manage recipients for simulated transfers.</p>
+          <p>Save Surecrest accounts for internal wallet transfers.</p>
         </div>
         <button
           className={styles.buttonPrimary}
@@ -180,11 +179,15 @@ export default function RecipientsPage() {
               <article className={styles.dataRow} key={recipient.id}>
                 <div>
                   <strong>{recipient.accountHolderName}</strong>
-                  <small>{recipient.country} · {recipient.accountType.toLowerCase()}</small>
+                  <small>
+                    {recipient.accountType.toLowerCase()}
+                    {recipient.internalAccount
+                      ? ` · ${recipient.internalAccount.currency}`
+                      : ""}
+                  </small>
                 </div>
                 <div>
-                  <small>Routing ending {recipient.routingNumberLastFour}</small>
-                  <small>•••• {recipient.accountNumberLastFour}</small>
+                  <small>Surecrest account ending {recipient.accountNumberLastFour}</small>
                 </div>
                 <button
                   className={styles.buttonSecondary}
@@ -202,56 +205,19 @@ export default function RecipientsPage() {
       {isAdding && (
         <DashboardModal onClose={() => setIsAdding(false)} title="Add a recipient">
           <form className={styles.modalForm} onSubmit={(event) => void addRecipient(event)}>
-            <p className={styles.demoNotice}>
-              This is for demo transfers only. Full routing and account numbers are discarded after saving.
+            <p className={styles.inlineNotice}>
+              Transfers are limited to eligible Surecrest accounts. External bank payouts are not available.
             </p>
             <label className={styles.field}>
-              <span>Country</span>
-              <select name="country" required>
-                <option value="">Select a country</option>
-                <option>Canada</option>
-                <option>United States</option>
-                <option>United Kingdom</option>
-                <option>Germany</option>
-                <option>France</option>
-                <option>Australia</option>
-                <option>Other</option>
-              </select>
-            </label>
-            <label className={styles.field}>
-              <span>First name of account holder</span>
-              <input autoComplete="off" maxLength={150} name="accountHolderName" required />
-            </label>
-            <label className={styles.field}>
-              <span>Routing number</span>
+              <span>Surecrest account number</span>
               <input
                 autoComplete="off"
-                inputMode="text"
+                inputMode="numeric"
                 maxLength={34}
-                minLength={4}
-                name="routingNumber"
-                required
-              />
-            </label>
-            <label className={styles.field}>
-              <span>Account number</span>
-              <input
-                autoComplete="off"
-                inputMode="text"
-                maxLength={34}
-                minLength={4}
+                minLength={8}
                 name="accountNumber"
                 required
               />
-            </label>
-            <label className={styles.field}>
-              <span>Account type</span>
-              <select name="accountType" required>
-                <option value="">Select account type</option>
-                <option value="checking">Checking</option>
-                <option value="savings">Savings</option>
-                <option value="current">Current</option>
-              </select>
             </label>
             {error && <p className={styles.alert} role="alert">{error}</p>}
             <div className={styles.modalActions}>

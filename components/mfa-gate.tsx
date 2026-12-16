@@ -128,12 +128,13 @@ export default function MfaGate() {
         error?: string;
         success?: boolean;
         enabled?: boolean;
+        redirectTo?: string;
       };
       if (!response.ok || !(result.success || result.enabled)) {
         throw new Error(result.error ?? "Could not verify the authenticator code.");
       }
 
-      router.replace("/dashboard");
+      router.replace(result.redirectTo ?? "/dashboard");
     } catch (verificationError) {
       setError(
         verificationError instanceof Error

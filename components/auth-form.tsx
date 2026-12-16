@@ -7,6 +7,7 @@ import {
   MAX_PROFILE_IMAGE_SIZE_BYTES,
   PROFILE_IMAGE_CONTENT_TYPES,
 } from "@/lib/profile-image";
+import { supportedCurrencies } from "@/lib/currencies";
 
 type AuthMode = "login" | "register" | "user-id";
 
@@ -129,7 +130,7 @@ const accountTypes = [
   { value: "current", label: "Current" },
 ];
 
-const currencies = ["USD", "EUR", "GBP", "CAD"];
+const currencies = supportedCurrencies;
 
 function latestAdultBirthDate() {
   const date = new Date();
@@ -244,6 +245,7 @@ export default function AuthForm({
           error?: string;
           requiresMfa?: boolean;
           requiresMfaSetup?: boolean;
+          redirectTo?: string;
         };
 
         if (!response.ok) {
@@ -261,7 +263,7 @@ export default function AuthForm({
           return;
         }
 
-        router.replace("/dashboard");
+        router.replace(result.redirectTo ?? "/dashboard");
         return;
       }
 

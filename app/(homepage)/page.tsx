@@ -51,7 +51,7 @@ const currencies = [
   { code: "EUR", country: "Eurozone", symbol: "€" },
   { code: "GBP", country: "United Kingdom", symbol: "£" },
   { code: "JPY", country: "Japan", symbol: "¥" },
-  { code: "AUD", country: "Australia", symbol: "A$" },
+  { code: "CNY", country: "China", symbol: "CN¥" },
 ];
 
 export default function HomePage() {

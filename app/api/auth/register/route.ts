@@ -4,6 +4,7 @@ import {
   AccountType,
   VerificationStatus,
 } from "@/generated/prisma/client";
+import { isSupportedCurrency } from "@/lib/currencies";
 import { isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
 import { getProfileImageFormat } from "@/lib/profile-image";
@@ -16,7 +17,6 @@ import {
 import { getEmailConfirmationRedirectUrl } from "@/lib/supabase/site-url";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-const currencies = new Set(["USD", "EUR", "GBP", "CAD"]);
 const accountTypes: Record<string, AccountType> = {
   checking: AccountType.CHECKING,
   savings: AccountType.SAVINGS,
@@ -273,7 +273,7 @@ export async function POST(request: Request) {
     !accountTypeValue ||
     !accountTypes[accountTypeValue] ||
     !accountCurrency ||
-    !currencies.has(accountCurrency) ||
+    !isSupportedCurrency(accountCurrency) ||
     !securityQuestion1 ||
     !securityAnswer1 ||
     securityAnswer1.length < 3 ||

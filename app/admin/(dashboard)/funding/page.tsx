@@ -1,5 +1,5 @@
-import FundingDashboard from "./funding-dashboard";
+import { redirect } from "next/navigation";
 
 export default function AdminFundingPage() {
-  return <FundingDashboard />;
+  redirect("/admin/branches");
 }

@@ -1,4 +1,5 @@
 import { connection, NextResponse } from "next/server";
+import { isMoneyMovementSchemaNotReady } from "@/lib/money-movements";
 import { prisma } from "@/lib/prisma";
 import { getSiteOrigin } from "@/lib/supabase/site-url";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -65,5 +66,18 @@ export async function GET(request: Request) {
     );
   }
 
-  return NextResponse.redirect(new URL("/mfa", siteOrigin));
+  const next = new URL(request.url).searchParams.get("next");
+  let destination = "/mfa";
+  if (next === "branch_setup") {
+    try {
+      const staff = await prisma.branchStaff.findUnique({
+        where: { userId: data.user.id },
+        select: { isActive: true },
+      });
+      if (staff?.isActive) destination = "/branch/setup";
+    } catch (branchLookupError) {
+      if (!isMoneyMovementSchemaNotReady(branchLookupError)) throw branchLookupError;
+    }
+  }
+  return NextResponse.redirect(new URL(destination, siteOrigin));
 }

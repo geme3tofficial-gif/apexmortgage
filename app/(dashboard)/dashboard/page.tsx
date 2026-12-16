@@ -10,14 +10,16 @@ import {
 } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { formatCurrencyAmount } from "@/lib/currencies";
 import DashboardIcon from "./dashboard-icon";
 import { DashboardOverviewSkeleton } from "./dashboard-skeleton";
+import FxExchangePanel, { type ReferenceRates } from "./fx-exchange-panel";
 import styles from "./dashboard.module.css";
 
 type DashboardData = {
   user: { loginId: string; firstName: string; lastName: string };
   security: { locked: boolean; lockReason: string | null };
-  demoActionsEnabled: boolean;
+  transferRequestsEnabled: boolean;
   accounts: Array<{
     id: string;
     accountNumberLastFour: string;
@@ -25,7 +27,6 @@ type DashboardData = {
     currency: string;
     balance: string;
     spendingLimit: string | null;
-    rewardPoints: string;
     homeLoanBalance: string;
     cashCardBalance: string;
     autoLoanBalance: string;
@@ -46,6 +47,7 @@ type DashboardData = {
       amount: string;
       currency: string;
       accountNumberLastFour: string;
+      accountLabel: string;
     }>;
   }>;
   spendingByMonth: Array<{ month: string; currency: string; amount: string }>;
@@ -57,6 +59,10 @@ export default function CustomerDashboardPage() {
   const [error, setError] = useState("");
   const [selectedCurrency, setSelectedCurrency] = useState("");
   const [currentTime, setCurrentTime] = useState<number | null>(null);
+  const [referenceRates, setReferenceRates] = useState<ReferenceRates | null>(null);
+  const handleReferenceRatesLoaded = useCallback((rates: ReferenceRates) => {
+    setReferenceRates(rates);
+  }, []);
 
   const loadDashboard = useCallback(async () => {
     const response = await fetch("/api/account/dashboard", { cache: "no-store" });
@@ -113,6 +119,7 @@ export default function CustomerDashboardPage() {
     () => Array.from(new Set(data?.accounts.map((account) => account.currency) ?? [])),
     [data?.accounts],
   );
+  const quotedCurrencies = currencies.filter((currency) => currency !== "USD");
   const chartCurrency = currencies.includes(selectedCurrency)
     ? selectedCurrency
     : currencies[0] ?? "USD";
@@ -146,8 +153,6 @@ export default function CustomerDashboardPage() {
     data?.accounts.find((account) => account.status === "ACTIVE") ??
     data?.accounts[0] ??
     null;
-  const rewardPoints =
-    data?.accounts.reduce((total, account) => total + Number(account.rewardPoints), 0) ?? 0;
   const spendingLimit = Number(primaryAccount?.spendingLimit ?? 0);
   const derivedUsage =
     spendingLimit > 0 ? (Number(primaryAccount?.spent ?? 0) / spendingLimit) * 100 : 0;
@@ -188,15 +193,43 @@ export default function CustomerDashboardPage() {
       <section className={styles.overviewWelcome}>
         <div>
           <p className={styles.eyebrow}>My account</p>
-          <h1>{getGreeting(currentTime)}, {data.user.firstName}</h1>
-          <p>
-            Surecrest Bank Rewards{" "}
-            <strong>{rewardPoints.toLocaleString("en-US", { maximumFractionDigits: 2 })} points</strong>
-          </p>
+          <h1>Hello, {data.user.firstName}</h1>
         </div>
-        <p className={styles.overviewLoginId}>
-          User ID <strong>{data.user.loginId}</strong>
-        </p>
+        <div className={styles.overviewWelcomeAside}>
+          <p className={styles.overviewLoginId}>
+            User ID <strong>{data.user.loginId}</strong>
+          </p>
+          {quotedCurrencies.length > 0 && (
+            <div
+              aria-label="Account currency reference rates"
+              className={styles.currencyRateList}
+              role="region"
+            >
+              {quotedCurrencies.map((currency) => {
+                const usdPerCurrency =
+                  Number(referenceRates?.usdRates[currency]) > 0
+                    ? 1 / Number(referenceRates?.usdRates[currency])
+                    : null;
+                return (
+                  <div className={styles.currencyRateItem} key={currency}>
+                    <span className={styles.currencyRatePair}>
+                      <span className={styles.currencyRateBase}>{currency}</span>
+                      <span aria-hidden="true">/</span>
+                      <span className={styles.currencyRateQuote}>USD</span>
+                    </span>
+                    <strong>
+                      {usdPerCurrency === null
+                        ? referenceRates
+                          ? "Rate unavailable"
+                          : "Loading rate…"
+                        : `1 ${currency} = ${formatRate(usdPerCurrency)} USD`}
+                    </strong>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </section>
 
       {data.security.locked && (
@@ -205,9 +238,9 @@ export default function CustomerDashboardPage() {
           {data.security.lockReason ?? ""}
         </p>
       )}
-      {data.accounts.length > 0 && !data.demoActionsEnabled && (
+      {data.accounts.length > 0 && !data.transferRequestsEnabled && (
         <p className={styles.notice}>
-          Simulated funding and transfers are unavailable for this account.
+          Internal wallet transfers are unavailable for this account.
         </p>
       )}
       {error && <p className={styles.alert} role="alert">{error}</p>}
@@ -340,14 +373,6 @@ export default function CustomerDashboardPage() {
             <span className={styles.overviewActionIcon}><DashboardIcon name="send" /></span>
             <strong>Send money</strong>
           </button>
-          <button
-            className={styles.overviewAction}
-            onClick={() => openDashboardModal("funding")}
-            type="button"
-          >
-            <span className={styles.overviewActionIcon}><DashboardIcon name="add" /></span>
-            <strong>Add money</strong>
-          </button>
           <Link className={styles.overviewAction} href="/dashboard/recipients">
             <span className={styles.overviewActionIcon}><DashboardIcon name="recipients" /></span>
             <strong>Recipients</strong>
@@ -355,6 +380,12 @@ export default function CustomerDashboardPage() {
           <Link className={styles.overviewAction} href="/dashboard/support">
             <span className={styles.overviewActionIcon}><DashboardIcon name="support" /></span>
             <strong>Support</strong>
+          </Link>
+          <Link className={styles.overviewAction} href="/dashboard/recipients">
+            <span className={`${styles.overviewActionIcon} ${styles.overviewAddIcon}`}>
+              <DashboardIcon name="add" />
+            </span>
+            <strong>Add recipient</strong>
           </Link>
         </div>
       </section>
@@ -384,6 +415,9 @@ export default function CustomerDashboardPage() {
                   </div>
                   <strong>{formatMoney(Number(account.balance), account.currency)}</strong>
                   <span className={styles.badge}>{account.status.toLowerCase()}</span>
+                  <Link className={styles.accountActionLink} href="/dashboard/cards">
+                    Apply for a card
+                  </Link>
                 </article>
               ))}
             </div>
@@ -439,7 +473,7 @@ export default function CustomerDashboardPage() {
                           ? "—"
                           : transaction.entries.map((entry, index) => (
                               <small key={`${transaction.id}-account-${index}`}>
-                                •••• {entry.accountNumberLastFour}
+                                {entry.accountLabel}
                               </small>
                             ))}
                       </td>
@@ -454,6 +488,8 @@ export default function CustomerDashboardPage() {
           </div>
         )}
       </section>
+
+      <FxExchangePanel onReferenceRatesLoaded={handleReferenceRatesLoaded} />
 
       <section aria-labelledby="spending-title" className={styles.chartPanel}>
         <div className={styles.chartHeader}>
@@ -505,32 +541,16 @@ export default function CustomerDashboardPage() {
         </p>
       </section>
 
-      <p className={styles.disclaimer}>
-        Demo funding and transfers only simulate ledger activity in the development environment. No real money is moved.
-      </p>
     </main>
   );
 }
 
-function getGreeting(timestamp: number | null) {
-  if (timestamp === null) return "Good day";
-  const hour = new Date(timestamp).getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
-
-function openDashboardModal(kind: "funding" | "transfer" | "support") {
+function openDashboardModal(kind: "transfer" | "support") {
   window.dispatchEvent(new CustomEvent("dashboard:open-modal", { detail: kind }));
 }
 
 function formatMoney(value: number, currency: string) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
+  return formatCurrencyAmount(value, currency);
 }
 
 function formatDate(value: string) {
@@ -538,4 +558,10 @@ function formatDate(value: string) {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
+}
+
+function formatRate(value: number) {
+  return new Intl.NumberFormat("en-US", {
+    maximumSignificantDigits: 8,
+  }).format(value);
 }
