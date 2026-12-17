@@ -9,6 +9,11 @@ import {
 import { randomUUID } from "node:crypto";
 import { getAuthenticatedUserId, isSameOriginRequest } from "@/lib/admin/auth";
 import { currencyMinorUnits } from "@/lib/currencies";
+import {
+  isResendConfigured,
+  sendAdminAdjustmentNotification,
+} from "@/lib/email/admin-adjustment";
+import { createCustomerBalanceNotification } from "@/lib/customer-notifications";
 import { prisma } from "@/lib/prisma";
 
 const uuidPattern =
@@ -318,6 +323,7 @@ export async function POST(request: Request) {
           status: true,
           verificationStatus: true,
           isDemo: true,
+          user: { select: { firstName: true } },
         },
       }),
       transaction.branchCashAccount.findUnique({
@@ -349,6 +355,10 @@ export async function POST(request: Request) {
     if (account.currency.trim() !== branch.currency.trim()) {
       return { error: "The customer account and branch must use the same currency." };
     }
+    const emailRows = await transaction.$queryRaw<Array<{ email: string }>>`
+      SELECT email FROM auth.users WHERE id = ${account.userId}::uuid LIMIT 1
+    `;
+    const recipientEmail = emailRows[0]?.email;
     if (amount.decimalPlaces() > currencyMinorUnits(account.currency.trim())) {
       return { error: "Yen amounts must be whole numbers." };
     }
@@ -439,6 +449,41 @@ export async function POST(request: Request) {
       select: { id: true },
     });
 
+    const customerNotification = await createCustomerBalanceNotification(
+      transaction,
+      {
+        userId: account.userId,
+        accountId: account.id,
+        ledgerTransactionId: ledgerTransaction.id,
+        accountNumberLastFour: account.accountNumber.slice(-4),
+        currency: account.currency,
+        direction: customerDirection,
+        amount,
+        newBalance: accountBalance,
+        reason,
+      },
+    );
+    const emailNotification =
+      recipientEmail && isResendConfigured()
+        ? await transaction.adminAdjustmentNotification.create({
+            data: {
+              ledgerTransactionId: ledgerTransaction.id,
+              userId: account.userId,
+              accountId: account.id,
+              recipientEmail,
+              recipientFirstName: account.user.firstName,
+              accountNumberLastFour: account.accountNumber.slice(-4),
+              currency: account.currency,
+              direction: customerDirection,
+              amount,
+              previousBalance: account.balance,
+              newBalance: accountBalance,
+              reason,
+            },
+            select: { id: true },
+          })
+        : null;
+
     await transaction.adminAuditLog.create({
       data: {
         actorUserId,
@@ -454,6 +499,8 @@ export async function POST(request: Request) {
 
     return {
       transactionId: ledgerTransaction.id,
+      customerNotificationId: customerNotification.id,
+      emailNotificationId: emailNotification?.id ?? null,
       type:
         direction === "CREDIT"
           ? LedgerTransactionType.COUNTER_DEPOSIT
@@ -480,8 +527,23 @@ export async function POST(request: Request) {
     );
   }
 
-  return Response.json(result, {
+  const { emailNotificationId, ...fundingResult } = result;
+  const notification = emailNotificationId
+    ? await sendAdminAdjustmentNotification(emailNotificationId)
+    : null;
+  return Response.json(
+    {
+      ...fundingResult,
+      notification: notification
+        ? {
+        status: notification.status,
+        error: notification.error ?? null,
+        }
+        : null,
+    },
+    {
     status: 201,
     headers: { "Cache-Control": "no-store" },
-  });
+    },
+  );
 }

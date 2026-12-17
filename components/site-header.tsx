@@ -2,6 +2,7 @@ import Link from "next/link";
 import Brand from "./brand";
 import MobileMenu from "./mobile-menu";
 import UiIcon from "./ui-icon";
+import ThemeToggle from "./theme-toggle";
 
 const navigation = [
   { href: "/accounts", label: "Accounts" },
@@ -43,6 +44,7 @@ export default function SiteHeader() {
           </span>
         </Link>
         <div className="header-actions">
+          <ThemeToggle />
           <Link className="button button-outline" href="/login">
             <UiIcon name="lock" size={14} />
             Log in

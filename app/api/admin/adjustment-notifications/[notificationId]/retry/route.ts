@@ -5,7 +5,6 @@ import {
 import { getAuthenticatedUserId, isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
 import { sendAdminAdjustmentNotification } from "@/lib/email/admin-adjustment";
-import { isDemoModeEnabled } from "@/lib/security/demo-mode";
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -16,13 +15,6 @@ export async function POST(
 ) {
   if (!isSameOriginRequest(request)) {
     return Response.json({ error: "Forbidden." }, { status: 403 });
-  }
-
-  if (!isDemoModeEnabled()) {
-    return Response.json(
-      { error: "Demo adjustment notifications cannot be retried in production." },
-      { status: 403 },
-    );
   }
 
   const actorUserId = await getAuthenticatedUserId();
@@ -63,7 +55,7 @@ export async function POST(
         select: {
           type: true,
           entries: {
-            select: { account: { select: { isDemo: true } } },
+            select: { accountId: true },
           },
         },
       },
@@ -75,13 +67,12 @@ export async function POST(
   }
 
   if (
-    notification.ledgerTransaction.type !== LedgerTransactionType.ADMIN_ADJUSTMENT ||
-    notification.ledgerTransaction.entries.some(
-      ({ account }) => !account || !account.isDemo,
-    )
+    notification.ledgerTransaction.type !== LedgerTransactionType.ADMIN_ADJUSTMENT &&
+    notification.ledgerTransaction.type !== LedgerTransactionType.COUNTER_DEPOSIT &&
+    notification.ledgerTransaction.type !== LedgerTransactionType.COUNTER_WITHDRAWAL
   ) {
     return Response.json(
-      { error: "Only demo adjustment notifications can be retried." },
+      { error: "This account balance notification cannot be retried." },
       { status: 403 },
     );
   }

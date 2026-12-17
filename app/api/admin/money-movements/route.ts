@@ -4,6 +4,10 @@ import {
   moneyMovementSchemaNotReadyResponse,
 } from "@/lib/money-movements";
 import { prisma } from "@/lib/prisma";
+import {
+  decryptRecipientBankDetail,
+  isRecipientDataEncryptionConfigured,
+} from "@/lib/recipient-bank-details";
 
 async function getAdminActorId() {
   const userId = await getAuthenticatedUserId();
@@ -34,6 +38,7 @@ export async function GET() {
         id: true,
         type: true,
         status: true,
+        rail: true,
         amount: true,
         currency: true,
         reason: true,
@@ -55,8 +60,37 @@ export async function GET() {
         branchCashAccount: { select: { name: true } },
         branchStaff: { select: { firstName: true, lastName: true, email: true } },
         requestedByUser: { select: { firstName: true, lastName: true } },
+        recipient: {
+          select: {
+            accountHolderName: true,
+            rail: true,
+            bankName: true,
+            country: true,
+            accountType: true,
+            accountNumberLastFour: true,
+            routingNumberLastFour: true,
+            accountNumberEncrypted: true,
+            routingNumberEncrypted: true,
+            ibanEncrypted: true,
+            swiftBic: true,
+            bankAddress: true,
+            recipientAddress: true,
+          },
+        },
       },
     });
+    if (
+      requests.some((movement) => movement.rail && movement.recipient) &&
+      !isRecipientDataEncryptionConfigured()
+    ) {
+      return Response.json(
+        {
+          error:
+            "The recipient encryption key is unavailable. Restore RECIPIENT_DATA_ENCRYPTION_KEY to review external transfer requests.",
+        },
+        { status: 503 },
+      );
+    }
 
     return Response.json(
       {
@@ -85,6 +119,30 @@ export async function GET() {
           staffEmail: movement.branchStaff?.email ?? null,
           requestedByName: movement.requestedByUser
             ? `${movement.requestedByUser.firstName} ${movement.requestedByUser.lastName}`
+            : null,
+          rail: movement.rail,
+          externalRecipient: movement.rail && movement.recipient
+            ? {
+                name: movement.recipient.accountHolderName,
+                rail: movement.recipient.rail,
+                bankName: movement.recipient.bankName,
+                country: movement.recipient.country,
+                accountType: movement.recipient.accountType,
+                accountNumber: decryptRecipientBankDetail(
+                  movement.recipient.accountNumberEncrypted,
+                ),
+                accountNumberLastFour:
+                  movement.recipient.accountNumberLastFour,
+                routingNumber: decryptRecipientBankDetail(
+                  movement.recipient.routingNumberEncrypted,
+                ),
+                routingNumberLastFour:
+                  movement.recipient.routingNumberLastFour,
+                iban: decryptRecipientBankDetail(movement.recipient.ibanEncrypted),
+                swiftBic: movement.recipient.swiftBic,
+                bankAddress: movement.recipient.bankAddress,
+                recipientAddress: movement.recipient.recipientAddress,
+              }
             : null,
         })),
       },

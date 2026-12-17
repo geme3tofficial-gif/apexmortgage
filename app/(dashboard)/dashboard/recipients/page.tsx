@@ -11,6 +11,9 @@ type Recipient = {
   accountHolderName: string;
   accountNumberLastFour: string;
   accountType: string;
+  rail: "ACH" | "WIRE" | "SWIFT" | null;
+  bankName: string | null;
+  country: string | null;
   internalAccount: { currency: string } | null;
   createdAt: string;
 };
@@ -20,6 +23,7 @@ export default function RecipientsPage() {
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [search, setSearch] = useState("");
   const [isAdding, setIsAdding] = useState(false);
+  const [recipientRail, setRecipientRail] = useState("SURECREST");
   const [deleteTarget, setDeleteTarget] = useState<Recipient | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -58,7 +62,10 @@ export default function RecipientsPage() {
   const filteredRecipients = useMemo(() => {
     const query = search.trim().toLowerCase();
     return recipients.filter((recipient) =>
-      `${recipient.accountHolderName} ${recipient.accountType} ${recipient.internalAccount?.currency ?? ""} ${recipient.accountNumberLastFour}`
+      (
+        `${recipient.accountHolderName} ${recipient.accountType} ${recipient.internalAccount?.currency ?? ""} ${recipient.accountNumberLastFour}` +
+        ` ${recipient.rail ?? ""} ${recipient.bankName ?? ""} ${recipient.country ?? ""}`
+      )
         .toLowerCase()
         .includes(query),
     );
@@ -68,6 +75,8 @@ export default function RecipientsPage() {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
+    const rail = String(formData.get("rail") ?? "SURECREST");
+    const externalRecipient = Object.fromEntries(formData.entries());
     setBusy(true);
     setError("");
 
@@ -75,7 +84,11 @@ export default function RecipientsPage() {
       const response = await fetch("/api/account/recipients", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accountNumber: formData.get("accountNumber") }),
+        body: JSON.stringify(
+          rail === "SURECREST"
+            ? { accountNumber: formData.get("accountNumber") }
+            : { ...externalRecipient, rail },
+        ),
       });
       const result = (await response.json()) as {
         error?: string;
@@ -85,7 +98,8 @@ export default function RecipientsPage() {
 
       form.reset();
       setIsAdding(false);
-      setMessage("Surecrest account recipient added.");
+      setRecipientRail("SURECREST");
+      setMessage("Recipient added.");
       try {
         await loadRecipients();
       } catch {
@@ -135,7 +149,7 @@ export default function RecipientsPage() {
         <div>
           <p className={styles.eyebrow}>Manage payees</p>
           <h1>Recipients</h1>
-          <p>Save Surecrest accounts for internal wallet transfers.</p>
+          <p>Save Surecrest accounts and external ACH, wire, or SWIFT beneficiaries.</p>
         </div>
         <button
           className={styles.buttonPrimary}
@@ -180,14 +194,19 @@ export default function RecipientsPage() {
                 <div>
                   <strong>{recipient.accountHolderName}</strong>
                   <small>
-                    {recipient.accountType.toLowerCase()}
-                    {recipient.internalAccount
-                      ? ` · ${recipient.internalAccount.currency}`
-                      : ""}
+                    {recipient.rail
+                      ? `${recipient.rail} · ${recipient.bankName ?? "Bank"} · ${recipient.country ?? ""}`
+                      : `${recipient.accountType.toLowerCase()}${recipient.internalAccount
+                          ? ` · ${recipient.internalAccount.currency}`
+                          : ""}`}
                   </small>
                 </div>
                 <div>
-                  <small>Surecrest account ending {recipient.accountNumberLastFour}</small>
+                  <small>
+                    {recipient.rail
+                      ? `${recipient.rail === "SWIFT" ? "IBAN" : "Bank account"} ending ${recipient.accountNumberLastFour}`
+                      : `Surecrest account ending ${recipient.accountNumberLastFour}`}
+                  </small>
                 </div>
                 <button
                   className={styles.buttonSecondary}
@@ -205,20 +224,96 @@ export default function RecipientsPage() {
       {isAdding && (
         <DashboardModal onClose={() => setIsAdding(false)} title="Add a recipient">
           <form className={styles.modalForm} onSubmit={(event) => void addRecipient(event)}>
-            <p className={styles.inlineNotice}>
-              Transfers are limited to eligible Surecrest accounts. External bank payouts are not available.
-            </p>
             <label className={styles.field}>
-              <span>Surecrest account number</span>
-              <input
-                autoComplete="off"
-                inputMode="numeric"
-                maxLength={34}
-                minLength={8}
-                name="accountNumber"
-                required
-              />
+              <span>Transfer type</span>
+              <select
+                name="rail"
+                onChange={(event) => setRecipientRail(event.target.value)}
+                value={recipientRail}
+              >
+                <option value="SURECREST">Surecrest account</option>
+                <option value="ACH">ACH (US bank)</option>
+                <option value="WIRE">Wire (US bank)</option>
+                <option value="SWIFT">SWIFT (international)</option>
+              </select>
             </label>
+            {recipientRail === "SURECREST" ? (
+              <label className={styles.field}>
+                <span>Surecrest account number</span>
+                <input
+                  autoComplete="off"
+                  inputMode="numeric"
+                  maxLength={34}
+                  minLength={8}
+                  name="accountNumber"
+                  required
+                />
+              </label>
+            ) : (
+              <>
+                <p className={styles.inlineNotice}>
+                  External transfer details are encrypted. The app queues requests for admin
+                  review; it does not connect to bank payment networks.
+                </p>
+                <label className={styles.field}>
+                  <span>Recipient full legal name</span>
+                  <input autoComplete="name" maxLength={150} name="accountHolderName" required />
+                </label>
+                <label className={styles.field}>
+                  <span>Bank name</span>
+                  <input autoComplete="organization" maxLength={150} name="bankName" required />
+                </label>
+                <label className={styles.field}>
+                  <span>Bank country</span>
+                  <input
+                    autoComplete="country-name"
+                    defaultValue={recipientRail === "SWIFT" ? "" : "United States"}
+                    maxLength={100}
+                    name="country"
+                    required
+                  />
+                </label>
+                {recipientRail !== "SWIFT" ? (
+                  <>
+                    <label className={styles.field}>
+                      <span>Account type</span>
+                      <select name="accountType" required>
+                        <option value="CHECKING">Checking</option>
+                        <option value="SAVINGS">Savings</option>
+                        <option value="CURRENT">Current</option>
+                      </select>
+                    </label>
+                    <label className={styles.field}>
+                      <span>9-digit US routing number</span>
+                      <input autoComplete="off" inputMode="numeric" maxLength={9} minLength={9} name="routingNumber" pattern="[0-9]{9}" required />
+                    </label>
+                    <label className={styles.field}>
+                      <span>Account number</span>
+                      <input autoComplete="off" maxLength={34} minLength={4} name="accountNumber" required />
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <label className={styles.field}>
+                      <span>SWIFT / BIC</span>
+                      <input autoComplete="off" maxLength={11} minLength={8} name="swiftBic" pattern="[A-Za-z0-9]{8}([A-Za-z0-9]{3})?" required />
+                    </label>
+                    <label className={styles.field}>
+                      <span>IBAN</span>
+                      <input autoComplete="off" maxLength={34} minLength={8} name="iban" required />
+                    </label>
+                    <label className={styles.field}>
+                      <span>Bank address</span>
+                      <input autoComplete="street-address" maxLength={255} name="bankAddress" required />
+                    </label>
+                    <label className={styles.field}>
+                      <span>Recipient address</span>
+                      <input autoComplete="street-address" maxLength={255} name="recipientAddress" required />
+                    </label>
+                  </>
+                )}
+              </>
+            )}
             {error && <p className={styles.alert} role="alert">{error}</p>}
             <div className={styles.modalActions}>
               <button

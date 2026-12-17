@@ -42,6 +42,11 @@ type DashboardData = {
     type: string;
     reason: string;
     createdAt: string;
+    externalTransfer: {
+      status: string;
+      rail: string;
+      externalReference: string | null;
+    } | null;
     entries: Array<{
       direction: string;
       amount: string;
@@ -478,7 +483,17 @@ export default function CustomerDashboardPage() {
                             ))}
                       </td>
                       <td>{transaction.id.slice(0, 8).toUpperCase()}</td>
-                      <td><span className={styles.recordedPill}>Recorded</span></td>
+                      <td>
+                        <span className={styles.recordedPill}>
+                          {transaction.externalTransfer?.status === "PENDING"
+                            ? `${transaction.externalTransfer.rail} · funds reserved`
+                            : transaction.externalTransfer?.status === "COMPLETED"
+                              ? `${transaction.externalTransfer.rail} · completed`
+                              : transaction.externalTransfer?.status === "FAILED"
+                                ? `${transaction.externalTransfer.rail} · refunded`
+                                : "Recorded"}
+                        </span>
+                      </td>
                       <td><time dateTime={transaction.createdAt}>{formatDate(transaction.createdAt)}</time></td>
                     </tr>
                   );

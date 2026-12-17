@@ -6,6 +6,7 @@ export type DashboardIconName =
   | "transactions"
   | "recipients"
   | "cards"
+  | "notifications"
   | "send"
   | "add"
   | "support"
@@ -51,6 +52,14 @@ export default function DashboardIcon({ name }: { name: DashboardIconName }) {
         <>
           <rect height="15" rx="2" width="20" x="2" y="4.5" />
           <path d="M2 9h20M6 15h4" />
+        </>
+      );
+      break;
+    case "notifications":
+      icon = (
+        <>
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+          <path d="M10 21h4" />
         </>
       );
       break;

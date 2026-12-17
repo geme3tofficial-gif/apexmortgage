@@ -2,7 +2,9 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import {
+  AdminAuditAction,
   AccountStatus,
+  ExternalTransferStatus,
   LedgerEntryDirection,
   LedgerTransactionType,
   MoneyMovementStatus,
@@ -11,6 +13,7 @@ import {
   VerificationStatus,
 } from "@/generated/prisma/client";
 import type { Prisma as PrismaNamespace } from "@/generated/prisma/client";
+import { createCustomerBalanceNotification } from "@/lib/customer-notifications";
 
 export const maximumLedgerBalance = new Prisma.Decimal("99999999999999999.99");
 
@@ -55,6 +58,7 @@ export async function reviewMoneyMovement(
         select: {
           id: true,
           userId: true,
+          accountNumber: true,
           balance: true,
           currency: true,
           isDemo: true,
@@ -68,6 +72,7 @@ export async function reviewMoneyMovement(
         select: {
           id: true,
           userId: true,
+          accountNumber: true,
           balance: true,
           currency: true,
           isDemo: true,
@@ -79,6 +84,17 @@ export async function reviewMoneyMovement(
       },
       branchCashAccount: {
         select: { id: true, balance: true, currency: true },
+      },
+      recipient: {
+        select: {
+          id: true,
+          internalAccountId: true,
+          rail: true,
+          accountNumberEncrypted: true,
+          routingNumberEncrypted: true,
+          ibanEncrypted: true,
+          swiftBic: true,
+        },
       },
     },
   });
@@ -95,6 +111,90 @@ export async function reviewMoneyMovement(
 
   const reviewedAt = new Date();
   if (decision === "REJECT") {
+    if (movement.rail) {
+      if (
+        !movement.recipientId ||
+        !movement.ledgerTransactionId ||
+        movement.recipient?.internalAccountId !== null
+      ) {
+        throw new MoneyMovementReviewError(
+          "The external beneficiary is no longer available.",
+          409,
+        );
+      }
+      const externalTransfer = await transaction.externalTransfer.findUnique({
+        where: { ledgerTransactionId: movement.ledgerTransactionId },
+        select: { id: true, status: true },
+      });
+      if (!externalTransfer || externalTransfer.status !== "PENDING") {
+        throw new MoneyMovementReviewError(
+          "The external transfer is no longer awaiting review.",
+          409,
+        );
+      }
+
+      const refundedBalance = movement.account.balance.add(movement.amount);
+      if (refundedBalance.gt(maximumLedgerBalance)) {
+        throw new MoneyMovementReviewError(
+          "The refund would exceed the supported account balance.",
+          409,
+        );
+      }
+      const refund = await transaction.account.updateMany({
+        where: { id: movement.account.id, balance: movement.account.balance },
+        data: { balance: refundedBalance },
+      });
+      if (refund.count !== 1) {
+        throw new MoneyMovementReviewError(
+          "The account changed during refund. Refresh and retry.",
+          409,
+        );
+      }
+      const refundTransaction = await transaction.ledgerTransaction.create({
+        data: {
+          id: randomUUID(),
+          type: LedgerTransactionType.EXTERNAL_TRANSFER_REFUND,
+          adminActorUserId: adminUserId,
+          reason: `Refund for rejected external transfer: ${reviewReason}`,
+          entries: {
+            create: {
+              accountId: movement.account.id,
+              direction: LedgerEntryDirection.CREDIT,
+              amount: movement.amount,
+            },
+          },
+        },
+        select: { id: true },
+      });
+      await createCustomerBalanceNotification(transaction, {
+        userId: movement.account.userId,
+        accountId: movement.account.id,
+        ledgerTransactionId: refundTransaction.id,
+        accountNumberLastFour: movement.account.accountNumber.slice(-4),
+        currency: movement.account.currency,
+        direction: LedgerEntryDirection.CREDIT,
+        amount: movement.amount,
+        newBalance: refundedBalance,
+        reason: `Refund for rejected external transfer: ${reviewReason}`,
+      });
+      await transaction.externalTransfer.update({
+        where: { id: externalTransfer.id },
+        data: { status: ExternalTransferStatus.FAILED },
+      });
+      await transaction.adminAuditLog.create({
+        data: {
+          actorUserId: adminUserId,
+          accountId: movement.account.id,
+          userId: movement.account.userId,
+          action: AdminAuditAction.ADMIN_BALANCE_ADJUSTMENT,
+          previousValue: movement.account.balance.toString(),
+          newValue: refundedBalance.toString(),
+          changedFields: "balance",
+          reason: `External transfer refund: ${reviewReason}`,
+        },
+      });
+    }
+
     const updated = await transaction.moneyMovementRequest.updateMany({
       where: { id: movement.id, status: MoneyMovementStatus.PENDING },
       data: {
@@ -129,6 +229,84 @@ export async function reviewMoneyMovement(
       "The customer account is no longer eligible for this request.",
       409,
     );
+  }
+
+  if (movement.rail) {
+    if (
+      !movement.recipient ||
+      movement.recipient.internalAccountId !== null ||
+      !movement.rail ||
+      movement.recipient.rail !== movement.rail ||
+      (movement.rail === "ACH" &&
+        (!movement.recipient.accountNumberEncrypted ||
+          !movement.recipient.routingNumberEncrypted)) ||
+      (movement.rail === "WIRE" &&
+        (!movement.recipient.accountNumberEncrypted ||
+          !movement.recipient.routingNumberEncrypted)) ||
+      (movement.rail === "SWIFT" &&
+        (!movement.recipient.ibanEncrypted || !movement.recipient.swiftBic))
+    ) {
+      throw new MoneyMovementReviewError(
+        "The external beneficiary details are incomplete or changed.",
+        409,
+      );
+    }
+    if (reviewReason.length < 8) {
+      throw new MoneyMovementReviewError(
+        "Enter the external bank payment reference (at least 8 characters) after completing the payment.",
+        400,
+      );
+    }
+    if (!movement.ledgerTransactionId) {
+      throw new MoneyMovementReviewError(
+        "The reserved transfer ledger entry is missing.",
+        409,
+      );
+    }
+
+    const externalTransfer = await transaction.externalTransfer.findUnique({
+      where: { ledgerTransactionId: movement.ledgerTransactionId },
+      select: { id: true, status: true },
+    });
+    if (!externalTransfer || externalTransfer.status !== "PENDING") {
+      throw new MoneyMovementReviewError(
+        "The external transfer is no longer awaiting confirmation.",
+        409,
+      );
+    }
+
+    await transaction.externalTransfer.update({
+      where: { id: externalTransfer.id },
+      data: {
+        status: ExternalTransferStatus.COMPLETED,
+        externalReference: reviewReason,
+      },
+    });
+    await transaction.ledgerTransaction.update({
+      where: { id: movement.ledgerTransactionId },
+      data: { adminActorUserId: adminUserId },
+    });
+    const updated = await transaction.moneyMovementRequest.updateMany({
+      where: { id: movement.id, status: MoneyMovementStatus.PENDING },
+      data: {
+        status: MoneyMovementStatus.APPROVED,
+        reviewedByUserId: adminUserId,
+        reviewedAt,
+        reviewReason,
+      },
+    });
+    if (updated.count !== 1) {
+      throw new MoneyMovementReviewError(
+        "This request has already been reviewed.",
+        409,
+      );
+    }
+    return {
+      requestId: movement.id,
+      status: MoneyMovementStatus.APPROVED,
+      transactionId: movement.ledgerTransactionId,
+      externalTransferStatus: "COMPLETED",
+    };
   }
 
   let ledgerType: LedgerTransactionType;
@@ -328,6 +506,44 @@ export async function reviewMoneyMovement(
     },
     select: { id: true },
   });
+  const isDeposit = movement.type === MoneyMovementType.COUNTER_DEPOSIT;
+  const accountBalance = isDeposit
+    ? account.balance.add(amount)
+    : account.balance.sub(amount);
+  const accountDirection = isDeposit
+    ? LedgerEntryDirection.CREDIT
+    : LedgerEntryDirection.DEBIT;
+  await createCustomerBalanceNotification(transaction, {
+    userId: account.userId,
+    accountId: account.id,
+    ledgerTransactionId: ledgerTransaction.id,
+    accountNumberLastFour: account.accountNumber.slice(-4),
+    currency: account.currency,
+    direction: accountDirection,
+    amount,
+    newBalance: accountBalance,
+    reason: movement.reason,
+  });
+  if (movement.type === MoneyMovementType.WALLET_TRANSFER) {
+    const destination = movement.destinationAccount;
+    if (!destination) {
+      throw new MoneyMovementReviewError(
+        "The recipient account is no longer available.",
+        409,
+      );
+    }
+    await createCustomerBalanceNotification(transaction, {
+      userId: destination.userId,
+      accountId: destination.id,
+      ledgerTransactionId: ledgerTransaction.id,
+      accountNumberLastFour: destination.accountNumber.slice(-4),
+      currency: destination.currency,
+      direction: LedgerEntryDirection.CREDIT,
+      amount,
+      newBalance: destination.balance.add(amount),
+      reason: movement.reason,
+    });
+  }
   const updated = await transaction.moneyMovementRequest.updateMany({
     where: { id: movement.id, status: MoneyMovementStatus.PENDING },
     data: {

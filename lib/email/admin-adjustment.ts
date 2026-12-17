@@ -74,6 +74,7 @@ export async function sendAdminAdjustmentNotification(
 
   const details = await prisma.adminAdjustmentNotification.findUniqueOrThrow({
     where: { id: notificationId },
+    include: { account: { select: { isDemo: true } } },
   });
   const { client: resend, from } = emailClient;
   let providerError: string | null = null;
@@ -83,20 +84,19 @@ export async function sendAdminAdjustmentNotification(
       {
         from,
         to: details.recipientEmail,
-        subject: "Apex Mortgage account adjustment notice",
+        subject: "Apex Mortgage account balance update",
         text: [
           `Hello ${details.recipientFirstName},`,
           "",
-          "An administrator made an adjustment to your demo account.",
+          `An administrator recorded a balance adjustment to your ${details.account.isDemo ? "demo " : ""}account.`,
           `Action: ${details.direction.toLowerCase()}`,
           `Amount: ${details.currency} ${details.amount.toFixed(2)}`,
           `Account: ending in ${details.accountNumberLastFour}`,
           `Previous balance: ${details.currency} ${details.previousBalance.toFixed(2)}`,
           `New balance: ${details.currency} ${details.newBalance.toFixed(2)}`,
-          `Reason: ${details.reason}`,
+          `Description: ${details.reason}`,
           `Recorded: ${details.createdAt.toISOString()}`,
           "",
-          "This is a demo account. No real funds were moved.",
           "If you do not recognize this change, contact Apex Mortgage support.",
         ].join("\n"),
       },

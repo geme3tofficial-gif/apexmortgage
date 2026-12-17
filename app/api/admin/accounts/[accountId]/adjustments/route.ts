@@ -1,6 +1,5 @@
 import {
   AccountStatus,
-  AdminAdjustmentEmailStatus,
   AdminAuditAction,
   LedgerEntryDirection,
   LedgerTransactionType,
@@ -15,6 +14,11 @@ import {
   isResendConfigured,
   sendAdminAdjustmentNotification,
 } from "@/lib/email/admin-adjustment";
+import {
+  createCustomerBalanceNotification,
+  customerNotificationSchemaNotReadyResponse,
+  isCustomerNotificationSchemaNotReady,
+} from "@/lib/customer-notifications";
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -72,16 +76,6 @@ export async function POST(
     );
   }
 
-  if (!isResendConfigured()) {
-    return Response.json(
-      {
-        error:
-          "Email delivery is not configured. Set RESEND_API_KEY and RESEND_FROM_EMAIL before making demo adjustments.",
-      },
-      { status: 503 },
-    );
-  }
-
   const { accountId } = await context.params;
 
   if (!uuidPattern.test(accountId)) {
@@ -121,7 +115,9 @@ export async function POST(
     );
   }
 
-  const result = await prisma.$transaction(async (transaction) => {
+  let result;
+  try {
+    result = await prisma.$transaction(async (transaction) => {
     const account = await transaction.account.findUnique({
       where: { id: accountId },
       select: {
@@ -154,13 +150,6 @@ export async function POST(
       LIMIT 1
     `;
     const recipientEmail = emailRows[0]?.email;
-
-    if (!recipientEmail) {
-      return {
-        error:
-          "This user has no email address in Supabase Auth. No balance change was made.",
-      };
-    }
 
     if (direction === "DEBIT" && account.balance.lt(amount)) {
       return { error: "The account has insufficient demo funds." };
@@ -199,26 +188,44 @@ export async function POST(
       select: { id: true },
     });
 
-    const notification = await transaction.adminAdjustmentNotification.create({
-      data: {
-        ledgerTransactionId: ledgerTransaction.id,
+    const ledgerDirection =
+      direction === "CREDIT"
+        ? LedgerEntryDirection.CREDIT
+        : LedgerEntryDirection.DEBIT;
+    const customerNotification = await createCustomerBalanceNotification(
+      transaction,
+      {
         userId: account.userId,
         accountId: account.id,
-        recipientEmail,
-        recipientFirstName: account.user.firstName,
+        ledgerTransactionId: ledgerTransaction.id,
         accountNumberLastFour: account.accountNumber.slice(-4),
         currency: account.currency,
-        direction:
-          direction === "CREDIT"
-            ? LedgerEntryDirection.CREDIT
-            : LedgerEntryDirection.DEBIT,
+        direction: ledgerDirection,
         amount,
-        previousBalance: account.balance,
         newBalance,
         reason: reasonValue.trim(),
       },
-      select: { id: true },
-    });
+    );
+    const emailNotification =
+      recipientEmail && isResendConfigured()
+        ? await transaction.adminAdjustmentNotification.create({
+            data: {
+              ledgerTransactionId: ledgerTransaction.id,
+              userId: account.userId,
+              accountId: account.id,
+              recipientEmail,
+              recipientFirstName: account.user.firstName,
+              accountNumberLastFour: account.accountNumber.slice(-4),
+              currency: account.currency,
+              direction: ledgerDirection,
+              amount,
+              previousBalance: account.balance,
+              newBalance,
+              reason: reasonValue.trim(),
+            },
+            select: { id: true },
+          })
+        : null;
 
     await transaction.adminAuditLog.create({
       data: {
@@ -238,17 +245,24 @@ export async function POST(
       previousBalance: account.balance.toString(),
       newBalance: newBalance.toString(),
       currency: account.currency,
-      notificationId: notification.id,
+      customerNotificationId: customerNotification.id,
+      emailNotificationId: emailNotification?.id ?? null,
     };
-  });
+    });
+  } catch (error) {
+    if (isCustomerNotificationSchemaNotReady(error)) {
+      return customerNotificationSchemaNotReadyResponse();
+    }
+    throw error;
+  }
 
   if ("error" in result) {
     return Response.json({ error: result.error }, { status: 400 });
   }
 
-  const notification = await sendAdminAdjustmentNotification(
-    result.notificationId,
-  );
+  const notification = result.emailNotificationId
+    ? await sendAdminAdjustmentNotification(result.emailNotificationId)
+    : null;
 
   return Response.json(
     {
@@ -256,14 +270,14 @@ export async function POST(
       previousBalance: result.previousBalance,
       newBalance: result.newBalance,
       currency: result.currency,
-      notification: {
-        id: result.notificationId,
-        status: notification.status,
-        error:
-          notification.status === AdminAdjustmentEmailStatus.SENT
-            ? null
-            : (notification.error ?? "Email delivery is still pending."),
-      },
+      customerNotificationId: result.customerNotificationId,
+      notification: notification
+        ? {
+            id: result.emailNotificationId,
+            status: notification.status,
+            error: notification.error ?? null,
+          }
+        : null,
     },
     {
     status: 201,

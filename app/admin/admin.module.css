@@ -262,6 +262,71 @@
   font-size: 11px;
 }
 
+.externalRecipientDetails {
+  background: #f7f9fc;
+  border: 1px solid #dfe5ec;
+  border-radius: 7px;
+  color: #343a44;
+  font-size: 12px;
+  padding: 11px 13px;
+}
+
+.externalRecipientDetails summary {
+  color: var(--navy);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.externalRecipientDetails dl {
+  display: grid;
+  gap: 7px 12px;
+  grid-template-columns: minmax(110px, 0.35fr) minmax(0, 1fr);
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.externalRecipientDetails dt {
+  color: #737c88;
+  font-weight: 650;
+}
+
+.externalRecipientDetails dd {
+  margin: 0;
+}
+
+.approvalFilters {
+  border-bottom: 1px solid #edf0f3;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 0 16px 12px;
+}
+
+.approvalFilter {
+  background: #f5f7f9;
+  border: 1px solid #e1e5ea;
+  border-radius: 999px;
+  color: #5e6876;
+  cursor: pointer;
+  flex: 0 0 auto;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  min-height: 32px;
+  padding: 0 12px;
+}
+
+.approvalFilter[aria-pressed="true"] {
+  background: #112b50;
+  border-color: #112b50;
+  color: #fff;
+}
+
+.approvalFilter:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
 .textButton {
   background: none;
   border: 0;
@@ -695,6 +760,38 @@
 .managedAccount .adjustmentForm {
   align-items: end;
   grid-template-columns: minmax(110px, 0.8fr) minmax(130px, 0.9fr) minmax(190px, 1.5fr) auto;
+}
+
+.directFundingForm {
+  align-items: end;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 18px 20px;
+}
+
+.directFundingForm .fundingDescription,
+.directFundingForm > button {
+  grid-column: 1 / -1;
+}
+
+.directFundingForm textarea {
+  background: #fff;
+  border: 1px solid #dce1e6;
+  border-radius: 6px;
+  color: #2d333d;
+  font: inherit;
+  font-size: 12px;
+  min-height: 84px;
+  padding: 10px;
+  resize: vertical;
+  width: 100%;
+}
+
+.directFundingForm textarea:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(200, 162, 83, 0.18);
+  outline: none;
 }
 
 .managedAccount .adjustmentForm label {
@@ -1498,6 +1595,16 @@
     grid-template-columns: 1fr;
   }
 
+  .directFundingForm {
+    grid-template-columns: 1fr;
+    padding: 16px 14px;
+  }
+
+  .directFundingForm .fundingDescription,
+  .directFundingForm > button {
+    grid-column: auto;
+  }
+
   .profileForm {
     grid-template-columns: 1fr;
     padding: 17px 14px;
@@ -1611,4 +1718,69 @@
   .loginCard {
     padding: 26px 21px;
   }
+}
+
+:global(html[data-theme="dark"]) .adminRoot {
+  color-scheme: dark;
+  background: #0b1220;
+  color: #e6edf7;
+}
+
+:global(html[data-theme="dark"]) .adminRoot .topbar,
+:global(html[data-theme="dark"]) .adminRoot .sidebar,
+:global(html[data-theme="dark"]) .adminRoot .panel,
+:global(html[data-theme="dark"]) .adminRoot .metricCard,
+:global(html[data-theme="dark"]) .adminRoot .fundingCard,
+:global(html[data-theme="dark"]) .adminRoot .fundingEntry,
+:global(html[data-theme="dark"]) .adminRoot .managementDialog,
+:global(html[data-theme="dark"]) .adminRoot .managementHeader,
+:global(html[data-theme="dark"]) .adminRoot .managementBody,
+:global(html[data-theme="dark"]) .adminRoot .managementTabs,
+:global(html[data-theme="dark"]) .adminRoot .modalSection,
+:global(html[data-theme="dark"]) .adminRoot .managedAccount,
+:global(html[data-theme="dark"]) .adminRoot .detailItem,
+:global(html[data-theme="dark"]) .adminRoot .accountCard,
+:global(html[data-theme="dark"]) .adminRoot .branchAccountCard,
+:global(html[data-theme="dark"]) .adminRoot .counterActivityCard,
+:global(html[data-theme="dark"]) .adminRoot .emptyState {
+  background-color: #111c2c;
+  border-color: rgb(180 198 220 / 16%);
+  color: #e6edf7;
+}
+
+:global(html[data-theme="dark"]) .adminRoot .pageHeading h1,
+:global(html[data-theme="dark"]) .adminRoot .metricCard strong,
+:global(html[data-theme="dark"]) .adminRoot .panelHeading h2,
+:global(html[data-theme="dark"]) .adminRoot .accountSummary strong,
+:global(html[data-theme="dark"]) .adminRoot .managementHeader h2,
+:global(html[data-theme="dark"]) .adminRoot .managementTab,
+:global(html[data-theme="dark"]) .adminRoot .detailItem strong,
+:global(html[data-theme="dark"]) .adminRoot .dataTable th,
+:global(html[data-theme="dark"]) .adminRoot .dataTable td,
+:global(html[data-theme="dark"]) .adminRoot .navLink {
+  color: #e6edf7;
+}
+
+:global(html[data-theme="dark"]) .adminRoot .navLink:hover,
+:global(html[data-theme="dark"]) .adminRoot .managementTab[aria-selected="true"] {
+  background-color: #1e3554;
+  color: #fff;
+}
+
+:global(html[data-theme="dark"]) .adminRoot .dataTable th {
+  background-color: #172437;
+}
+
+:global(html[data-theme="dark"]) .adminRoot :is(input, select, textarea) {
+  background-color: #0b1220;
+  border-color: rgb(180 198 220 / 24%);
+  color: #e6edf7;
+}
+
+:global(html[data-theme="dark"]) .adminRoot .theme-toggle {
+  color: #e6edf7;
+}
+
+:global(html[data-theme="dark"]) .adminRoot :global(.brand-name) {
+  color: #e6edf7;
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import Brand from "@/components/brand";
+import ThemeToggle from "@/components/theme-toggle";
 import AdminSignOutButton from "./sign-out-button";
 import styles from "../admin.module.css";
 
@@ -10,6 +11,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       <header className={styles.topbar}>
         <Brand />
         <div className={styles.topbarActions}>
+          <ThemeToggle />
           <span>Administration</span>
           <AdminSignOutButton />
         </div>

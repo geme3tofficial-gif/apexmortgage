@@ -14,6 +14,15 @@
   --border: #e1e6ed;
 }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0b1220;
+  --foreground: #e6edf7;
+  --blue-soft: #1b2a3e;
+  --muted: #a4b1c2;
+  --border: #2a394d;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -152,6 +161,43 @@ a {
   background: #fff;
   position: relative;
   z-index: 5;
+}
+
+.theme-toggle {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  flex: 0 0 40px;
+  height: 40px;
+  justify-content: center;
+  padding: 0;
+  transition: background-color 160ms ease, color 160ms ease, transform 180ms ease;
+  width: 40px;
+}
+
+.theme-toggle:hover {
+  background: rgb(200 162 83 / 14%);
+  color: var(--gold);
+  transform: rotate(-8deg);
+}
+
+.theme-toggle:focus-visible {
+  box-shadow: 0 0 0 2px var(--gold);
+  outline: 0;
+}
+
+.theme-toggle svg {
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle {
+    transition: none;
+  }
 }
 
 .utility-bar {
@@ -4184,4 +4230,50 @@ a {
   .home-signin-card {
     display: none;
   }
+}
+
+html[data-theme="dark"] body {
+  background: #0b1220;
+  color: #e6edf7;
+}
+
+html[data-theme="dark"] .site-main {
+  background-color: #0b1220;
+  color: #e6edf7;
+}
+
+html[data-theme="dark"] .site-main :is(
+  .sample-section,
+  .sample-section-gray,
+  .template-section,
+  .template-section-muted,
+  .steps-section,
+  .split-section,
+  .faq-section,
+  .content-card,
+  .product-card,
+  .rate-card,
+  .step-card,
+  .home-signin-card,
+  .quick-links-card,
+  .sample-image-card,
+  .template-card,
+  .currency-card
+) {
+  background-color: #111c2c;
+  border-color: rgb(180 198 220 / 16%);
+}
+
+html[data-theme="dark"] .site-main :is(h1, h2, h3, h4, p, li, label, small) {
+  color: #e6edf7;
+}
+
+html[data-theme="dark"] .site-main :is(input, select, textarea) {
+  background-color: #0b1220;
+  border-color: #39495e;
+  color: #e6edf7;
+}
+
+html[data-theme="dark"] .site-main :is(input, select, textarea)::placeholder {
+  color: #a4b1c2;
 }

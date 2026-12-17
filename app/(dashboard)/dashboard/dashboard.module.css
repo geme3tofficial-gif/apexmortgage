@@ -231,7 +231,7 @@
   gap: 17px;
 }
 
-.helpButton,
+.notificationButton,
 .profileToggle,
 .mobileMenuButton {
   align-items: center;
@@ -249,13 +249,48 @@
   padding: 0 12px;
 }
 
-.helpButton:hover,
+.notificationButton:hover,
 .profileToggle:hover {
   background: var(--blue-soft);
 }
 
 .profileMenuWrap {
   position: relative;
+}
+
+.notificationButton {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--navy);
+  display: inline-flex;
+  height: 40px;
+  justify-content: center;
+  position: relative;
+  text-decoration: none;
+  width: 40px;
+}
+
+.notificationBadge {
+  align-items: center;
+  background: #a83737;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  color: #fff;
+  display: inline-flex;
+  font-size: 9px;
+  font-weight: 750;
+  height: 19px;
+  justify-content: center;
+  min-width: 19px;
+  padding: 0 4px;
+  position: absolute;
+  right: -7px;
+  top: -7px;
+}
+
+.notificationButton:focus-visible {
+  outline: 3px solid rgb(200 162 83 / 40%);
+  outline-offset: 2px;
 }
 
 .profileToggle {
@@ -510,6 +545,45 @@
   background: #d4b66f;
 }
 
+.transferModeTabs {
+  background: #f4f6f9;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 4px;
+}
+
+.transferModeTab {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  min-height: 36px;
+  padding: 0 8px;
+}
+
+.transferModeTab[aria-pressed="true"] {
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(17 43 80 / 12%);
+  color: var(--navy);
+}
+
+.transferModeTab:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.transferModeTab:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .recipientEditor {
   background: #f7f9fb;
   border: 1px solid var(--border);
@@ -517,6 +591,15 @@
   display: grid;
   gap: 13px;
   padding: 14px;
+}
+
+.recipientBankForm {
+  display: grid;
+  gap: 12px;
+}
+
+.recipientBankForm .inlineNotice {
+  margin: 0;
 }
 
 .recipientEditor .modalActions {
@@ -932,6 +1015,92 @@
 
 .dataRow time {
   white-space: nowrap;
+}
+
+.notificationList {
+  display: grid;
+}
+
+.notificationItem {
+  border-bottom: 1px solid #edf0f3;
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px;
+}
+
+.notificationItem:last-child {
+  border-bottom: 0;
+}
+
+.notificationUnread {
+  background: linear-gradient(90deg, #fffaf0, #fff 45%);
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+
+.notificationItemHeading {
+  align-items: flex-start;
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+}
+
+.notificationItemHeading > div {
+  display: grid;
+  gap: 5px;
+}
+
+.notificationItemHeading strong {
+  color: var(--navy);
+  font-size: 13px;
+}
+
+.notificationItemHeading small,
+.notificationItemHeading time,
+.notificationReadLabel {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.notificationItem > p {
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.notificationItemActions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.notificationItemActions a,
+.notificationMarkRead {
+  color: var(--blue);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.notificationMarkRead {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+
+.notificationItemActions a:hover,
+.notificationMarkRead:hover:not(:disabled) {
+  color: var(--navy);
+  text-decoration: underline;
+}
+
+.notificationMarkRead:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 .accountManagementRow {
@@ -1821,11 +1990,6 @@
   .dashboardContent {
     padding-left: 14px;
     padding-right: 14px;
-  }
-
-  .helpButton {
-    min-height: 36px;
-    padding: 0 9px;
   }
 
   .dataRow {
@@ -3112,4 +3276,74 @@
     background: #edf1f5;
   }
 
+}
+
+:global(html[data-theme="dark"]) .dashboardShell {
+  --blue-soft: #1b2a3e;
+  --green-soft: #143529;
+  --gold-soft: #352c1b;
+  --ink: #e6edf7;
+  --muted: #a4b1c2;
+  --border: rgb(180 198 220 / 16%);
+  --panel-background: #111c2c;
+  --workspace-background: #0b1220;
+}
+
+:global(html[data-theme="dark"]) .dashboardShell .sidebar,
+:global(html[data-theme="dark"]) .dashboardShell .topbar,
+:global(html[data-theme="dark"]) .dashboardShell .profileMenu,
+:global(html[data-theme="dark"]) .dashboardShell .modal,
+:global(html[data-theme="dark"]) .dashboardShell .summaryCard,
+:global(html[data-theme="dark"]) .dashboardShell .chartPanel,
+:global(html[data-theme="dark"]) .dashboardShell .listPanel,
+:global(html[data-theme="dark"]) .dashboardShell .notificationItem,
+:global(html[data-theme="dark"]) .dashboardShell .accountManagementRow,
+:global(html[data-theme="dark"]) .dashboardShell .accountOpeningNotice,
+:global(html[data-theme="dark"]) .dashboardShell .faqItem,
+:global(html[data-theme="dark"]) .dashboardShell .card,
+:global(html[data-theme="dark"]) .dashboardShell .productCard,
+:global(html[data-theme="dark"]) .dashboardShell .overviewPanel,
+:global(html[data-theme="dark"]) .dashboardShell .overviewAccountCard,
+:global(html[data-theme="dark"]) .dashboardShell .fxPanel,
+:global(html[data-theme="dark"]) .dashboardShell .overviewAction {
+  background-color: #111c2c;
+  border-color: rgb(180 198 220 / 16%);
+  color: #e6edf7;
+}
+
+:global(html[data-theme="dark"]) .dashboardShell .topbarTitle strong,
+:global(html[data-theme="dark"]) .dashboardShell .sidebarBrand,
+:global(html[data-theme="dark"]) .dashboardShell .navLink,
+:global(html[data-theme="dark"]) .dashboardShell .sidebarLogout,
+:global(html[data-theme="dark"]) .dashboardShell .profileRewards strong,
+:global(html[data-theme="dark"]) .dashboardShell .summaryValue,
+:global(html[data-theme="dark"]) .dashboardShell .pageHeading h1,
+:global(html[data-theme="dark"]) .dashboardShell .accountType,
+:global(html[data-theme="dark"]) .dashboardShell .balance,
+:global(html[data-theme="dark"]) .dashboardShell .overviewPanel h2,
+:global(html[data-theme="dark"]) .dashboardShell .overviewPanel h3,
+:global(html[data-theme="dark"]) .dashboardShell .overviewAccountLabel,
+:global(html[data-theme="dark"]) .dashboardShell .overviewBalance {
+  color: #e6edf7;
+}
+
+:global(html[data-theme="dark"]) .dashboardShell .navLink:hover,
+:global(html[data-theme="dark"]) .dashboardShell .navLinkActive {
+  background: #1e3554;
+  color: #fff;
+}
+
+:global(html[data-theme="dark"]) .dashboardShell :is(input, select, textarea) {
+  background-color: #0b1220;
+  border-color: rgb(180 198 220 / 24%);
+  color: #e6edf7;
+}
+
+:global(html[data-theme="dark"]) .dashboardShell .theme-toggle {
+  color: #e6edf7;
+}
+
+:global(html[data-theme="dark"]) .dashboardShell .brandEmblem,
+:global(html[data-theme="dark"]) .dashboardShell .topbarBrandEmblem {
+  filter: brightness(0) invert(1);
 }

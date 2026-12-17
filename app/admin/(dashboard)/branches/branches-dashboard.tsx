@@ -438,6 +438,8 @@ export default function BranchesDashboard() {
         branchBalance?: string;
         accountNumberLastFour?: string;
         branchName?: string;
+        customerNotificationId?: string;
+        notification?: { status: string; error: string | null };
         error?: string;
       }>(response);
       if (!response.ok) {
@@ -445,8 +447,16 @@ export default function BranchesDashboard() {
       }
 
       setMessage(
-        `${result.type === "COUNTER_DEPOSIT" ? "Deposit" : "Withdrawal"} recorded for account ending ${result.accountNumberLastFour} at ${result.branchName}.`,
+        `${result.type === "COUNTER_DEPOSIT" ? "Deposit" : "Withdrawal"} recorded for account ending ${result.accountNumberLastFour} at ${result.branchName}; in-app customer notification created${
+          result.notification?.status === "SENT" ? " and email sent." : "."
+        }`,
       );
+      if (result.notification && result.notification.status !== "SENT") {
+        setError(
+          result.notification?.error ??
+            "The transaction and in-app notification were recorded, but the optional email was not confirmed.",
+        );
+      }
       formElement.reset();
       setAccountId("");
       setBranches((current) =>
@@ -713,6 +723,14 @@ export default function BranchesDashboard() {
               <span className={styles.readOnlyNotice}>
                 Cash available: {formatMoney(selectedBranch.balance, selectedBranch.currency)}
               </span>
+              <button
+                className={styles.secondaryButton}
+                disabled={busy}
+                onClick={() => router.push("/admin/money-movements")}
+                type="button"
+              >
+                Review ACH / wire / SWIFT
+              </button>
               {editingBranch?.id !== selectedBranch.id && (
                 <button
                   className={styles.secondaryButton}

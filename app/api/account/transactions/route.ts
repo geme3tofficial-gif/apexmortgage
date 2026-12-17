@@ -51,6 +51,9 @@ export async function GET(request: Request) {
       type: true,
       reason: true,
       createdAt: true,
+      externalTransfer: {
+        select: { status: true, rail: true, externalReference: true },
+      },
       entries: {
         where: {
           OR: [
@@ -85,6 +88,13 @@ export async function GET(request: Request) {
         type: transaction.type,
         reason: transaction.reason,
         createdAt: transaction.createdAt.toISOString(),
+        externalTransfer: transaction.externalTransfer
+          ? {
+              status: transaction.externalTransfer.status,
+              rail: transaction.externalTransfer.rail,
+              externalReference: transaction.externalTransfer.externalReference,
+            }
+          : null,
         branchName:
           transaction.entries.find((entry) => entry.branchCashAccount)
             ?.branchCashAccount?.name ?? null,

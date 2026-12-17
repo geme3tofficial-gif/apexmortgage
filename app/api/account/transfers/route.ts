@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
+  ExternalTransferRail,
+  ExternalTransferStatus,
   AccountStatus,
+  LedgerEntryDirection,
+  LedgerTransactionType,
   MoneyMovementType,
   Prisma,
   VerificationStatus,
@@ -44,6 +48,15 @@ export async function POST(request: Request) {
   const sourceAccountId = body.sourceAccountId;
   const destinationAccountId = body.destinationAccountId;
   const recipientId = body.recipientId;
+  const railValue = body.rail;
+  const requestedRail =
+    railValue === "ACH"
+      ? ExternalTransferRail.ACH
+      : railValue === "WIRE"
+        ? ExternalTransferRail.WIRE
+        : railValue === "SWIFT"
+          ? ExternalTransferRail.SWIFT
+          : null;
   const amount = parseAmount(body.amount);
   const description =
     typeof body.description === "string" ? body.description.trim() : "";
@@ -56,6 +69,8 @@ export async function POST(request: Request) {
         !uuidPattern.test(destinationAccountId))) ||
     (recipientId !== undefined &&
       (typeof recipientId !== "string" || !uuidPattern.test(recipientId))) ||
+    (railValue !== undefined && !requestedRail) ||
+    (typeof destinationAccountId === "string" && railValue !== undefined) ||
     (typeof destinationAccountId === "string") === (typeof recipientId === "string") ||
     !amount ||
     description.length > 500
@@ -68,6 +83,35 @@ export async function POST(request: Request) {
 
   try {
     const result = await prisma.$transaction(async (transaction) => {
+      const recipientPromise =
+        typeof recipientId === "string"
+          ? transaction.recipient.findFirst({
+              where: {
+                id: recipientId,
+                userId: auth.userId,
+                isActive: true,
+              },
+              select: {
+                id: true,
+                accountHolderName: true,
+                rail: true,
+                internalAccountId: true,
+                internalAccount: {
+                  select: {
+                    id: true,
+                    userId: true,
+                    balance: true,
+                    currency: true,
+                    isDemo: true,
+                    status: true,
+                    verificationStatus: true,
+                    transferAccess: true,
+                    transferSuspended: true,
+                  },
+                },
+              },
+            })
+          : Promise.resolve(null);
       const destinationPromise =
         typeof destinationAccountId === "string"
           ? transaction.account.findFirst({
@@ -87,36 +131,9 @@ export async function POST(request: Request) {
                 transferSuspended: true,
               },
             })
-          : typeof recipientId === "string"
-            ? transaction.recipient
-                .findFirst({
-                  where: {
-                    id: recipientId,
-                    userId: auth.userId,
-                    isActive: true,
-                    internalAccountId: { not: null },
-                  },
-                  select: {
-                    internalAccount: {
-                      select: {
-                        id: true,
-                        userId: true,
-                        balance: true,
-                        currency: true,
-                        isDemo: true,
-                        status: true,
-                        verificationStatus: true,
-                        transferAccess: true,
-                        transferSuspended: true,
-                      },
-                    },
-                  },
-                },
-                )
-                .then((recipient) => recipient?.internalAccount ?? null)
-            : Promise.resolve(null);
+          : Promise.resolve(null);
 
-      const [source, destination] = await Promise.all([
+      const [source, destination, recipient] = await Promise.all([
         transaction.account.findFirst({
           where: {
             id: sourceAccountId,
@@ -130,19 +147,10 @@ export async function POST(request: Request) {
           select: { id: true, balance: true, currency: true },
         }),
         destinationPromise,
+        recipientPromise,
       ]);
 
-      if (
-        !source ||
-        !destination ||
-        destination.id === source.id ||
-        destination.isDemo ||
-        destination.status !== AccountStatus.ACTIVE ||
-        destination.verificationStatus !== VerificationStatus.VERIFIED ||
-        !destination.transferAccess ||
-        destination.transferSuspended ||
-        source.currency.trim() !== destination.currency.trim()
-      ) {
+      if (!source) {
         return { error: "The source account or recipient is unavailable." };
       }
 
@@ -152,7 +160,106 @@ export async function POST(request: Request) {
       if (source.balance.lt(amount)) {
         return { error: "The source account has insufficient funds." };
       }
-      if (destination.balance.add(amount).gt(maximumAmount)) {
+
+      const externalRecipient =
+        recipient && recipient.internalAccountId === null;
+      if (externalRecipient) {
+        if (
+          !requestedRail ||
+          recipient.rail !== requestedRail ||
+          !recipient.rail
+        ) {
+          return { error: "Choose the transfer rail saved for this beneficiary." };
+        }
+
+        const debit = await transaction.account.updateMany({
+          where: {
+            id: source.id,
+            userId: auth.userId,
+            balance: source.balance,
+            isDemo: false,
+            status: AccountStatus.ACTIVE,
+            verificationStatus: VerificationStatus.VERIFIED,
+            transferAccess: true,
+            transferSuspended: false,
+          },
+          data: { balance: source.balance.sub(amount) },
+        });
+        if (debit.count !== 1) {
+          return { error: "The sending account changed. Refresh and retry." };
+        }
+
+        const reason = description || `${requestedRail} transfer to ${recipient.accountHolderName}`;
+        const ledgerTransaction = await transaction.ledgerTransaction.create({
+          data: {
+            id: randomUUID(),
+            type: LedgerTransactionType.EXTERNAL_TRANSFER_PENDING,
+            initiatedByUserId: auth.userId,
+            reason,
+            entries: {
+              create: {
+                accountId: source.id,
+                direction: LedgerEntryDirection.DEBIT,
+                amount,
+              },
+            },
+          },
+          select: { id: true },
+        });
+        await transaction.externalTransfer.create({
+          data: {
+            userId: auth.userId,
+            accountId: source.id,
+            recipientId: recipient.id,
+            ledgerTransactionId: ledgerTransaction.id,
+            rail: requestedRail,
+            amount,
+            currency: source.currency,
+            description: reason,
+            status: ExternalTransferStatus.PENDING,
+          },
+        });
+        const movement = await transaction.moneyMovementRequest.create({
+          data: {
+            id: randomUUID(),
+            type: MoneyMovementType.WALLET_TRANSFER,
+            accountId: source.id,
+            recipientId: recipient.id,
+            rail: requestedRail,
+            ledgerTransactionId: ledgerTransaction.id,
+            requestedByUserId: auth.userId,
+            amount,
+            currency: source.currency,
+            reason,
+          },
+          select: { id: true, status: true, createdAt: true },
+        });
+
+        return {
+          requestId: movement.id,
+          status: movement.status,
+          createdAt: movement.createdAt.toISOString(),
+          external: true,
+          fundsReserved: true,
+        };
+      }
+
+      const internalDestination =
+        destination ?? recipient?.internalAccount ?? null;
+      if (
+        !internalDestination ||
+        internalDestination.id === source.id ||
+        internalDestination.isDemo ||
+        internalDestination.status !== AccountStatus.ACTIVE ||
+        internalDestination.verificationStatus !== VerificationStatus.VERIFIED ||
+        !internalDestination.transferAccess ||
+        internalDestination.transferSuspended ||
+        source.currency.trim() !== internalDestination.currency.trim()
+      ) {
+        return { error: "The source account or recipient is unavailable." };
+      }
+
+      if (internalDestination.balance.add(amount).gt(maximumAmount)) {
         return { error: "The recipient account balance limit would be exceeded." };
       }
 
@@ -161,7 +268,7 @@ export async function POST(request: Request) {
           id: randomUUID(),
           type: MoneyMovementType.WALLET_TRANSFER,
           accountId: source.id,
-          destinationAccountId: destination.id,
+          destinationAccountId: internalDestination.id,
           requestedByUserId: auth.userId,
           amount,
           currency: source.currency,

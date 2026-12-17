@@ -12,6 +12,11 @@ type Transaction = {
   reason: string;
   createdAt: string;
   branchName: string | null;
+  externalTransfer: {
+    status: string;
+    rail: string;
+    externalReference: string | null;
+  } | null;
   entries: Array<{
     direction: "CREDIT" | "DEBIT";
     amount: string;
@@ -75,13 +80,15 @@ export default function TransactionsPage() {
 
   function exportTransactions() {
     const rows = [
-      ["Date", "Type", "Description", "Branch", "Direction", "Amount", "Currency", "Account or wallet"],
+      ["Date", "Type", "Description", "Branch", "Status", "Payment reference", "Direction", "Amount", "Currency", "Account or wallet"],
       ...transactions.flatMap((transaction) =>
         transaction.entries.map((entry) => [
           transaction.createdAt,
           transaction.type,
           transaction.reason,
           transaction.branchName ?? "",
+          transaction.externalTransfer?.status ?? "RECORDED",
+          transaction.externalTransfer?.externalReference ?? "",
           entry.direction,
           entry.amount,
           entry.currency,
@@ -166,6 +173,15 @@ export default function TransactionsPage() {
                   <strong>{transaction.type.replaceAll("_", " ").toLowerCase()}</strong>
                   <small>{transaction.reason}</small>
                   {transaction.branchName && <small>Branch: {transaction.branchName}</small>}
+                  {transaction.externalTransfer && (
+                    <small>
+                      {transaction.externalTransfer.rail} ·{" "}
+                      {transaction.externalTransfer.status.toLowerCase()}
+                      {transaction.externalTransfer.externalReference
+                        ? ` · Ref ${transaction.externalTransfer.externalReference}`
+                        : ""}
+                    </small>
+                  )}
                 </div>
                 <div>
                   {transaction.entries.map((entry, index) => (

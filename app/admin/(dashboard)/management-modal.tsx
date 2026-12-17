@@ -90,11 +90,12 @@ type UserDetails = {
 };
 
 type AccountAction = "deactivate" | "remove_login";
-type ManagementTab = "profile" | "accounts" | "activity" | "actions";
+type ManagementTab = "profile" | "accounts" | "funding" | "activity" | "actions";
 
 const managementTabs: Array<{ id: ManagementTab; label: string }> = [
   { id: "profile", label: "Profile" },
   { id: "accounts", label: "Accounts" },
+  { id: "funding", label: "Funding" },
   { id: "activity", label: "Activity" },
   { id: "actions", label: "Account actions" },
 ];
@@ -167,6 +168,7 @@ export default function ManagementModal({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
+  const [fundingAccountId, setFundingAccountId] = useState("");
   const [reviewStatuses, setReviewStatuses] = useState<Record<string, string>>({});
   const [activeTab, setActiveTab] = useState<ManagementTab>(
     focusAccountId ? "accounts" : "profile",
@@ -174,6 +176,18 @@ export default function ManagementModal({
   const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [accountAction, setAccountAction] =
     useState<AccountAction>("deactivate");
+  const fundingAccounts =
+    data?.user.accounts.filter(
+      (account) =>
+        account.status === "ACTIVE" && account.verificationStatus === "VERIFIED",
+    ) ?? [];
+  const selectedFundingAccount =
+    fundingAccounts.find((account) => account.id === fundingAccountId) ??
+    fundingAccounts[0];
+  const fundingMinorUnits = selectedFundingAccount
+    ? currencyMinorUnits(selectedFundingAccount.currency)
+    : 2;
+  const fundingIncrement = 1 / 10 ** fundingMinorUnits;
 
   const loadUser = useCallback(async () => {
     const response = await fetch(
@@ -387,19 +401,22 @@ export default function ManagementModal({
       );
       const result = (await response.json()) as {
         error?: string;
+        customerNotificationId?: string;
         notification?: { id: string; status: string; error: string | null };
       };
       if (!response.ok) {
         throw new Error(result.error ?? "Could not adjust this demo balance.");
       }
       formElement.reset();
-      if (result.notification?.status === "SENT") {
-        setMessage("Balance adjusted, audited, and emailed to the user.");
-      } else {
-        setMessage("Balance adjusted and audited.");
+      setMessage(
+        result.notification?.status === "SENT"
+          ? "Balance adjusted, audited, and customer notified in app and by email."
+          : "Balance adjusted, audited, and an in-app customer notification created.",
+      );
+      if (result.notification && result.notification.status !== "SENT") {
         setError(
           result.notification?.error ??
-            "The email notification is not confirmed. Check its status below.",
+            "The optional email was not confirmed. The in-app notification was recorded.",
         );
       }
       await refreshAll().catch(() => {
@@ -443,6 +460,63 @@ export default function ManagementModal({
       await loadUser().catch(() => {
         setError("Email retry failed and user details could not refresh.");
       });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function fundAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    setBusy("funding");
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `/api/admin/users/${encodeURIComponent(userId)}/funding`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            accountId: form.get("accountId"),
+            direction: form.get("direction"),
+            amount: form.get("amount"),
+            description: form.get("description"),
+          }),
+        },
+      );
+      const result = (await response.json()) as {
+        error?: string;
+        customerNotificationId?: string;
+        notification?: { status: string; error: string | null };
+      };
+      if (!response.ok) {
+        throw new Error(result.error ?? "Could not apply this account funding.");
+      }
+
+      formElement.reset();
+      setMessage(
+        result.notification?.status === "SENT"
+          ? "Balance updated, ledger recorded, and customer notified in app and by email."
+          : "Balance updated, ledger recorded, and an in-app customer notification created.",
+      );
+      if (result.notification && result.notification.status !== "SENT") {
+        setError(
+          result.notification?.error ??
+            "The optional email was not confirmed. The in-app notification was recorded.",
+        );
+      }
+      await refreshAll().catch(() => {
+        setError("Funding was saved, but the management view could not refresh.");
+      });
+    } catch (fundingError) {
+      setError(
+        fundingError instanceof Error
+          ? fundingError.message
+          : "Could not apply this account funding.",
+      );
     } finally {
       setBusy("");
     }
@@ -1061,7 +1135,7 @@ export default function ManagementModal({
                             />
                           </label>
                           <label className={styles.reasonField}>
-                            <span>Reason included in email</span>
+                            <span>Adjustment reason</span>
                             <input
                               maxLength={500}
                               minLength={8}
@@ -1071,25 +1145,17 @@ export default function ManagementModal({
                           </label>
                           <button
                             className={styles.primaryButton}
-                            disabled={
-                              busy !== "" || !data.email || !data.emailConfigured
-                            }
+                            disabled={busy !== ""}
                             type="submit"
                           >
                             {busy === `adjust:${account.id}`
                               ? "Saving..."
-                              : "Apply and email"}
+                              : "Apply and notify"}
                           </button>
-                          {!data.email && (
+                          {!data.emailConfigured && (
                             <p className={styles.inlineNotice}>
-                              No Auth email is linked. The balance will not be
-                              changed until an email is available.
-                            </p>
-                          )}
-                          {data.email && !data.emailConfigured && (
-                            <p className={styles.inlineNotice}>
-                              Resend is not configured. The balance will not be
-                              changed.
+                              Email is not configured. The in-app notification
+                              will still be created.
                             </p>
                           )}
                         </form>
@@ -1099,6 +1165,88 @@ export default function ManagementModal({
                 </div>
               )}
             </section>
+            </div>
+
+            <div
+              aria-labelledby="management-tab-funding"
+              className={styles.managementTabPanel}
+              hidden={activeTab !== "funding"}
+              id="management-panel-funding"
+              role="tabpanel"
+              tabIndex={0}
+            >
+              <section className={styles.modalSection}>
+                <div className={styles.panelHeading}>
+                  <div>
+                    <h3>Direct account funding</h3>
+                    <p>
+                      Credit or debit a customer account. Each change updates the ledger,
+                      is audited, and creates a customer notification. Email is optional.
+                    </p>
+                  </div>
+                </div>
+                {!data.emailConfigured && (
+                  <p className={styles.inlineNotice}>
+                    Email is not configured. The in-app notification will still be created.
+                  </p>
+                )}
+                {fundingAccounts.length === 0 && (
+                  <p className={styles.inlineNotice}>
+                    Funding is available only for active, verified customer accounts.
+                  </p>
+                )}
+                <form className={styles.directFundingForm} onSubmit={fundAccount}>
+                  <label className={styles.loginField}>
+                    <span>Customer account</span>
+                    <select
+                      name="accountId"
+                      onChange={(event) => setFundingAccountId(event.target.value)}
+                      required
+                      value={selectedFundingAccount?.id ?? ""}
+                    >
+                      {fundingAccounts.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.accountType.toLowerCase()} · {account.currency} ·
+                          {" "}•••• {account.accountNumber.slice(-4)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className={styles.loginField}>
+                    <span>Action</span>
+                    <select name="direction">
+                      <option value="CREDIT">Deposit / credit</option>
+                      <option value="DEBIT">Debit / withdrawal</option>
+                    </select>
+                  </label>
+                  <label className={styles.loginField}>
+                    <span>Amount</span>
+                    <input
+                      inputMode="decimal"
+                      max="99999999999999999.99"
+                      min={fundingIncrement}
+                      name="amount"
+                      required
+                      step={fundingIncrement}
+                      type="number"
+                    />
+                  </label>
+                  <label className={`${styles.loginField} ${styles.fundingDescription}`}>
+                    <span>Description emailed to the user</span>
+                    <textarea maxLength={500} minLength={8} name="description" required />
+                  </label>
+                  <button
+                    className={styles.primaryButton}
+                    disabled={
+                      busy !== "" ||
+                      fundingAccounts.length === 0
+                    }
+                    type="submit"
+                  >
+                    {busy === "funding" ? "Applying..." : "Apply and notify"}
+                  </button>
+                </form>
+              </section>
             </div>
 
             <div

@@ -24,6 +24,22 @@ type MovementRequest = {
   staffName: string | null;
   staffEmail: string | null;
   requestedByName: string | null;
+  rail: "ACH" | "WIRE" | "SWIFT" | null;
+  externalRecipient: {
+    name: string;
+    rail: "ACH" | "WIRE" | "SWIFT" | null;
+    bankName: string | null;
+    country: string | null;
+    accountType: string;
+    accountNumber: string | null;
+    accountNumberLastFour: string;
+    routingNumber: string | null;
+    routingNumberLastFour: string | null;
+    iban: string | null;
+    swiftBic: string | null;
+    bankAddress: string | null;
+    recipientAddress: string | null;
+  } | null;
 };
 
 type Branch = { id: string; name: string; currency: string };
@@ -36,6 +52,17 @@ type Staff = {
   branchCashAccount: Branch;
 };
 
+type ApprovalFilter = "ALL" | "BRANCH" | "WALLET" | "ACH" | "WIRE" | "SWIFT";
+
+const approvalFilters: Array<{ value: ApprovalFilter; label: string }> = [
+  { value: "ALL", label: "All" },
+  { value: "BRANCH", label: "Branch counter" },
+  { value: "WALLET", label: "Wallet" },
+  { value: "ACH", label: "ACH" },
+  { value: "WIRE", label: "Wire" },
+  { value: "SWIFT", label: "SWIFT" },
+];
+
 export default function MoneyMovementsDashboard() {
   const router = useRouter();
   const [requests, setRequests] = useState<MovementRequest[]>([]);
@@ -43,11 +70,20 @@ export default function MoneyMovementsDashboard() {
   const [staff, setStaff] = useState<Staff[]>([]);
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [inviteBranchId, setInviteBranchId] = useState("");
+  const [approvalFilter, setApprovalFilter] = useState<ApprovalFilter>("ALL");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [inviting, setInviting] = useState(false);
+  const filteredRequests = requests.filter((movement) => {
+    if (approvalFilter === "ALL") return true;
+    if (approvalFilter === "BRANCH") return movement.type.startsWith("COUNTER_");
+    if (approvalFilter === "WALLET") {
+      return movement.type === "WALLET_TRANSFER" && !movement.rail;
+    }
+    return movement.rail === approvalFilter;
+  });
 
   const load = useCallback(async () => {
     const [movementResponse, staffResponse] = await Promise.all([
@@ -109,8 +145,16 @@ export default function MoneyMovementsDashboard() {
 
   async function reviewRequest(requestId: string, decision: "APPROVE" | "REJECT") {
     const reviewReason = reviewNotes[requestId]?.trim() ?? "";
-    if (decision === "REJECT" && reviewReason.length < 8) {
-      setError("Enter a rejection reason of at least 8 characters.");
+    const movement = requests.find((request) => request.id === requestId);
+    if (
+      (decision === "REJECT" || movement?.rail) &&
+      reviewReason.length < 8
+    ) {
+      setError(
+        movement?.rail
+          ? "External transfers require a bank payment reference of at least 8 characters to confirm, or a rejection reason."
+          : "Enter a rejection reason of at least 8 characters.",
+      );
       return;
     }
 
@@ -123,13 +167,20 @@ export default function MoneyMovementsDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ decision, reviewReason }),
       });
-      const result = (await response.json()) as { error?: string };
+      const result = (await response.json()) as {
+        error?: string;
+        externalTransferStatus?: string;
+      };
       if (!response.ok) {
         throw new Error(result.error ?? "Could not review this request.");
       }
 
       setMessage(
-        decision === "APPROVE"
+        movement?.rail && decision === "APPROVE"
+          ? `External transfer confirmed with the bank reference. The reserved debit is recorded.`
+          : movement?.rail
+            ? "External transfer request rejected and reserved funds refunded to the user's account."
+            : decision === "APPROVE"
           ? "Request approved and ledger entries posted."
           : "Request rejected. No balances changed.",
       );
@@ -196,7 +247,7 @@ export default function MoneyMovementsDashboard() {
         <div>
           <p className={styles.eyebrow}>Operations</p>
           <h1>Money movement approvals</h1>
-          <p>Review internal wallet transfers and branch counter requests.</p>
+          <p>Review internal and external transfers plus branch counter requests.</p>
         </div>
         <span className={styles.readOnlyNotice}>Balances change only after approval</span>
       </div>
@@ -208,16 +259,35 @@ export default function MoneyMovementsDashboard() {
         <div className={styles.panelHeading}>
           <div>
             <h2 id="requests-heading">Pending requests</h2>
-            <p>{requests.length} requests awaiting review</p>
+            <p>
+              {filteredRequests.length} shown · {requests.length} requests awaiting review
+            </p>
           </div>
+        </div>
+        <div aria-label="Filter requests by transfer type" className={styles.approvalFilters} role="group">
+          {approvalFilters.map((filter) => (
+            <button
+              aria-pressed={approvalFilter === filter.value}
+              className={styles.approvalFilter}
+              key={filter.value}
+              onClick={() => setApprovalFilter(filter.value)}
+              type="button"
+            >
+              {filter.label}
+            </button>
+          ))}
         </div>
         {loading ? (
           <p className={styles.emptyState}>Loading requests...</p>
-        ) : requests.length === 0 ? (
-          <p className={styles.emptyState}>There are no pending money movement requests.</p>
+        ) : filteredRequests.length === 0 ? (
+          <p className={styles.emptyState}>
+            {requests.length === 0
+              ? "There are no pending money movement requests."
+              : "There are no pending requests in this category."}
+          </p>
         ) : (
           <div className={styles.fundingList}>
-            {requests.map((movement) => (
+            {filteredRequests.map((movement) => (
               <article className={styles.fundingCard} key={movement.id}>
                 <div className={styles.fundingHeading}>
                   <div>
@@ -240,16 +310,93 @@ export default function MoneyMovementsDashboard() {
                       {movement.destination.accountType.toLowerCase()} ending{" "}
                       {movement.destination.accountNumberLastFour}
                     </span>
+                  ) : movement.externalRecipient ? (
+                    <span>
+                      To {movement.externalRecipient.name} · {movement.rail} ·{" "}
+                      {movement.externalRecipient.bankName ?? "External bank"}
+                      {movement.externalRecipient.country
+                        ? ` · ${movement.externalRecipient.country}`
+                        : ""}
+                    </span>
                   ) : (
                     <span>
-                      {movement.branchName} · requested by {movement.staffName}
+                      {movement.branchName ?? "Branch"} · requested by{" "}
+                      {movement.staffName ?? movement.requestedByName ?? "staff"}
                       {movement.staffEmail ? ` (${movement.staffEmail})` : ""}
                     </span>
                   )}
                   <span>{movement.reason}</span>
+                  {movement.externalRecipient && (
+                    <>
+                      <p className={styles.readOnlyNotice}>
+                        Funds are reserved. This app does not connect to ACH, wire, or SWIFT.
+                        Complete the payment in your bank platform first; confirm here only
+                        once you have the bank reference. Rejecting returns the reserved funds.
+                      </p>
+                      <details className={styles.externalRecipientDetails}>
+                        <summary>
+                          {movement.externalRecipient.rail} beneficiary bank instructions
+                        </summary>
+                        <dl>
+                          <dt>Recipient</dt>
+                          <dd>{movement.externalRecipient.name}</dd>
+                          <dt>Bank</dt>
+                          <dd>
+                            {movement.externalRecipient.bankName} · {movement.externalRecipient.country}
+                          </dd>
+                          {movement.externalRecipient.accountNumber && (
+                            <>
+                              <dt>Account number</dt>
+                              <dd>{movement.externalRecipient.accountNumber}</dd>
+                            </>
+                          )}
+                          {movement.externalRecipient.iban && (
+                            <>
+                              <dt>IBAN</dt>
+                              <dd>{movement.externalRecipient.iban}</dd>
+                            </>
+                          )}
+                          {movement.externalRecipient.routingNumber && (
+                            <>
+                              <dt>Routing number</dt>
+                              <dd>{movement.externalRecipient.routingNumber}</dd>
+                            </>
+                          )}
+                          {movement.externalRecipient.swiftBic && (
+                            <>
+                              <dt>SWIFT/BIC</dt>
+                              <dd>{movement.externalRecipient.swiftBic}</dd>
+                            </>
+                          )}
+                          {movement.externalRecipient.bankAddress && (
+                            <>
+                              <dt>Bank address</dt>
+                              <dd>{movement.externalRecipient.bankAddress}</dd>
+                            </>
+                          )}
+                          {movement.externalRecipient.recipientAddress && (
+                            <>
+                              <dt>Recipient address</dt>
+                              <dd>{movement.externalRecipient.recipientAddress}</dd>
+                            </>
+                          )}
+                          {movement.rail !== "SWIFT" && (
+                            <>
+                              <dt>Account type</dt>
+                              <dd>{movement.externalRecipient.accountType.toLowerCase()}</dd>
+                            </>
+                          )}
+                        </dl>
+                      </details>
+                    </>
+                  )}
                 </div>
                 <label className={styles.loginField}>
-                  <span>Review note (required to reject)</span>
+                  <span>
+                    {movement.rail
+                      ? "Bank payment reference (required to confirm; reject with a reason)"
+                      : "Review note (required to reject)"}
+                  </span>
                   <input
                     maxLength={500}
                     onChange={(event) =>
@@ -268,7 +415,11 @@ export default function MoneyMovementsDashboard() {
                     onClick={() => void reviewRequest(movement.id, "APPROVE")}
                     type="button"
                   >
-                    {busyId === movement.id ? "Processing..." : "Approve"}
+                    {busyId === movement.id
+                      ? "Processing..."
+                      : movement.rail
+                        ? "Confirm external payment"
+                        : "Approve"}
                   </button>
                   <button
                     className={styles.dangerButton}
