@@ -10,7 +10,17 @@ import {
 } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { formatCurrencyAmount } from "@/lib/currencies";
+import {
+  formatCurrencyAmount,
+  isSupportedCurrency,
+  supportedCurrencies,
+} from "@/lib/currencies";
+import {
+  customerBaseCurrencyChangedEvent,
+  customerBaseCurrencyStorageKey,
+  customerDefaultAccountChangedEvent,
+  customerDefaultAccountStorageKey,
+} from "@/lib/customer-account-preference";
 import DashboardIcon from "./dashboard-icon";
 import { DashboardOverviewSkeleton } from "./dashboard-skeleton";
 import FxExchangePanel, { type ReferenceRates } from "./fx-exchange-panel";
@@ -46,13 +56,26 @@ type DashboardData = {
       status: string;
       rail: string;
       externalReference: string | null;
+      recipient: {
+        accountHolderName: string;
+        bankName: string | null;
+        accountNumberLastFour: string;
+      };
     } | null;
+    status: "SUCCESSFUL" | "FAILED" | "IN_PROGRESS";
     entries: Array<{
       direction: string;
       amount: string;
       currency: string;
       accountNumberLastFour: string;
       accountLabel: string;
+      accountHolderName: string | null;
+      branchName: string | null;
+    }>;
+    parties: Array<{
+      role: "SENDER" | "RECEIVER";
+      name: string;
+      details: string;
     }>;
   }>;
   spendingByMonth: Array<{ month: string; currency: string; amount: string }>;
@@ -61,6 +84,9 @@ type DashboardData = {
 export default function CustomerDashboardPage() {
   const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
+  const [selectedAccountId, setSelectedAccountId] = useState("");
+  const [totalCurrency, setTotalCurrency] =
+    useState<(typeof supportedCurrencies)[number] | "">("");
   const [error, setError] = useState("");
   const [selectedCurrency, setSelectedCurrency] = useState("");
   const [currentTime, setCurrentTime] = useState<number | null>(null);
@@ -88,7 +114,23 @@ export default function CustomerDashboardPage() {
           `Could not load your account dashboard (HTTP ${response.status}).`,
       );
     }
-    setData((await response.json()) as DashboardData);
+    const result = (await response.json()) as DashboardData;
+    setData(result);
+    const storedAccountId = window.localStorage.getItem(
+      customerDefaultAccountStorageKey(result.user.loginId),
+    );
+    setSelectedAccountId(
+      result.accounts.some((account) => account.id === storedAccountId)
+        ? storedAccountId ?? ""
+        : "",
+    );
+    const storedCurrency = window.localStorage.getItem(
+      customerBaseCurrencyStorageKey(result.user.loginId),
+    );
+    const preferredCurrency = storedCurrency ?? "";
+    setTotalCurrency(
+      isSupportedCurrency(preferredCurrency) ? preferredCurrency : "",
+    );
     setError("");
   }, [router]);
 
@@ -113,6 +155,19 @@ export default function CustomerDashboardPage() {
       window.removeEventListener("dashboard:refresh", refresh);
     };
   }, [loadDashboard]);
+
+  useEffect(() => {
+    const updateTotalCurrency = (event: Event) => {
+      if (!(event instanceof CustomEvent)) return;
+      const currency = (event.detail as { currency?: unknown } | null)?.currency;
+      if (typeof currency === "string" && isSupportedCurrency(currency)) {
+        setTotalCurrency(currency);
+      }
+    };
+    window.addEventListener(customerBaseCurrencyChangedEvent, updateTotalCurrency);
+    return () =>
+      window.removeEventListener(customerBaseCurrencyChangedEvent, updateTotalCurrency);
+  }, []);
 
   useEffect(() => {
     startTransition(() => {
@@ -155,14 +210,43 @@ export default function CustomerDashboardPage() {
   const maxSpending = Math.max(...monthlySpending.map((item) => item.amount), 1);
   const currentSpending = monthlySpending[monthlySpending.length - 1]?.amount ?? 0;
   const primaryAccount =
+    data?.accounts.find((account) => account.id === selectedAccountId) ??
     data?.accounts.find((account) => account.status === "ACTIVE") ??
     data?.accounts[0] ??
     null;
+  const assetCurrency = isSupportedCurrency(totalCurrency)
+    ? totalCurrency
+    : primaryAccount?.currency ?? "USD";
+  const totalAccountBalance = useMemo(() => {
+    if (!primaryAccount || !data) return null;
+    return data.accounts.reduce<number | null>((total, account) => {
+      if (total === null) return null;
+      const amount = Number(account.balance);
+      if (!Number.isFinite(amount)) return null;
+      if (account.currency === assetCurrency) return total + amount;
+      const sourceRate = Number(referenceRates?.usdRates[account.currency]);
+      const targetRate = Number(referenceRates?.usdRates[assetCurrency]);
+      if (!(sourceRate > 0) || !(targetRate > 0)) return null;
+      return total + (amount / sourceRate) * targetRate;
+    }, 0);
+  }, [data, primaryAccount, assetCurrency, referenceRates]);
   const spendingLimit = Number(primaryAccount?.spendingLimit ?? 0);
   const derivedUsage =
     spendingLimit > 0 ? (Number(primaryAccount?.spent ?? 0) / spendingLimit) * 100 : 0;
   const spendingUsage = Number(primaryAccount?.percentUsage ?? derivedUsage);
   const spendingUsageWidth = Math.min(100, Math.max(0, spendingUsage));
+
+  function chooseDefaultAccount(accountId: string) {
+    setSelectedAccountId(accountId);
+    if (!data) return;
+    window.localStorage.setItem(
+      customerDefaultAccountStorageKey(data.user.loginId),
+      accountId,
+    );
+    window.dispatchEvent(
+      new CustomEvent(customerDefaultAccountChangedEvent, { detail: { accountId } }),
+    );
+  }
 
   if (!data) {
     return (
@@ -308,9 +392,21 @@ export default function CustomerDashboardPage() {
                 />
               </div>
               <div className={styles.overviewCardAccountMeta}>
-                <span className={styles.overviewCardAccountType}>
-                  {primaryAccount.accountType.replaceAll("_", " ")}
-                </span>
+                <label className={styles.overviewCardAccountSelect}>
+                  <span className={styles.srOnly}>Choose the account shown on your dashboard</span>
+                  <select
+                    aria-label="Default account shown on dashboard"
+                    onChange={(event) => chooseDefaultAccount(event.target.value)}
+                    value={primaryAccount.id}
+                  >
+                    {data.accounts.map((account) => (
+                      <option key={account.id} value={account.id}>
+                        {account.accountType.replaceAll("_", " ").toUpperCase()}
+                        {" · "}{account.currency}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <div className={styles.overviewCardStatusGroup}>
                   <span className={styles.overviewCardStatus}>
                     {primaryAccount.status.toLowerCase()}
@@ -336,10 +432,16 @@ export default function CustomerDashboardPage() {
           <section aria-label="Account balances" className={styles.overviewMetrics}>
             <article className={styles.overviewMetric}>
               <span>Account balance</span>
-              <strong>{formatMoney(Number(primaryAccount.balance), primaryAccount.currency)}</strong>
-              <small>Current account balance</small>
+              <strong>
+                {totalAccountBalance === null
+                  ? "Rates unavailable"
+                  : formatMoney(totalAccountBalance, assetCurrency)}
+              </strong>
+              <small>
+                All accounts converted to {assetCurrency} at reference rates
+              </small>
             </article>
-            <article className={styles.overviewMetric}>
+            <article className={`${styles.overviewMetric} ${styles.cashCardMetric}`}>
               <span>Cash card balance</span>
               <strong>{formatMoney(Number(primaryAccount.cashCardBalance), primaryAccount.currency)}</strong>
               <small>Outstanding balance</small>
@@ -446,7 +548,7 @@ export default function CustomerDashboardPage() {
                 <tr>
                   <th scope="col">Description</th>
                   <th scope="col">Amount</th>
-                  <th scope="col">Account</th>
+                  <th scope="col">Sender / receiver</th>
                   <th scope="col">Reference</th>
                   <th scope="col">Status</th>
                   <th scope="col">Date &amp; time</th>
@@ -474,24 +576,31 @@ export default function CustomerDashboardPage() {
                             ))}
                       </td>
                       <td>
-                        {transaction.entries.length === 0
+                        {transaction.parties.length === 0
                           ? "—"
-                          : transaction.entries.map((entry, index) => (
-                              <small key={`${transaction.id}-account-${index}`}>
-                                {entry.accountLabel}
+                          : transaction.parties.map((party, index) => (
+                              <small key={`${transaction.id}-party-${index}`}>
+                                <strong>{party.role === "SENDER" ? "From" : "To"}:</strong>{" "}
+                                {party.name} · {party.details}
                               </small>
                             ))}
                       </td>
                       <td>{transaction.id.slice(0, 8).toUpperCase()}</td>
                       <td>
-                        <span className={styles.recordedPill}>
-                          {transaction.externalTransfer?.status === "PENDING"
-                            ? `${transaction.externalTransfer.rail} · funds reserved`
-                            : transaction.externalTransfer?.status === "COMPLETED"
-                              ? `${transaction.externalTransfer.rail} · completed`
-                              : transaction.externalTransfer?.status === "FAILED"
-                                ? `${transaction.externalTransfer.rail} · refunded`
-                                : "Recorded"}
+                        <span
+                          className={`${styles.recordedPill} ${
+                            transaction.status === "FAILED"
+                              ? styles.transactionStatusFailed
+                              : transaction.status === "IN_PROGRESS"
+                                ? styles.transactionStatusInProgress
+                                : ""
+                          }`}
+                        >
+                          {transaction.status === "IN_PROGRESS"
+                            ? "In-progress"
+                            : transaction.status === "FAILED"
+                              ? "Failed"
+                              : "Successful"}
                         </span>
                       </td>
                       <td><time dateTime={transaction.createdAt}>{formatDate(transaction.createdAt)}</time></td>

@@ -12,11 +12,22 @@ type Transaction = {
   reason: string;
   createdAt: string;
   branchName: string | null;
+  status: "SUCCESSFUL" | "FAILED" | "IN_PROGRESS";
   externalTransfer: {
     status: string;
     rail: string;
     externalReference: string | null;
+    recipient: {
+      accountHolderName: string;
+      bankName: string | null;
+      accountNumberLastFour: string;
+    };
   } | null;
+  parties: Array<{
+    role: "SENDER" | "RECEIVER";
+    name: string;
+    details: string;
+  }>;
   entries: Array<{
     direction: "CREDIT" | "DEBIT";
     amount: string;
@@ -80,14 +91,22 @@ export default function TransactionsPage() {
 
   function exportTransactions() {
     const rows = [
-      ["Date", "Type", "Description", "Branch", "Status", "Payment reference", "Direction", "Amount", "Currency", "Account or wallet"],
+      ["Date", "Type", "Description", "Branch", "Status", "Sender", "Receiver", "Payment reference", "Direction", "Amount", "Currency", "Account or wallet"],
       ...transactions.flatMap((transaction) =>
         transaction.entries.map((entry) => [
           transaction.createdAt,
           transaction.type,
           transaction.reason,
           transaction.branchName ?? "",
-          transaction.externalTransfer?.status ?? "RECORDED",
+          transaction.status,
+          transaction.parties
+            .filter((party) => party.role === "SENDER")
+            .map((party) => `${party.name} ${party.details}`)
+            .join("; "),
+          transaction.parties
+            .filter((party) => party.role === "RECEIVER")
+            .map((party) => `${party.name} ${party.details}`)
+            .join("; "),
           transaction.externalTransfer?.externalReference ?? "",
           entry.direction,
           entry.amount,
@@ -172,16 +191,36 @@ export default function TransactionsPage() {
                 <div>
                   <strong>{transaction.type.replaceAll("_", " ").toLowerCase()}</strong>
                   <small>{transaction.reason}</small>
+                  {transaction.parties.map((party, index) => (
+                    <small key={`${transaction.id}-party-${index}`}>
+                      {party.role === "SENDER" ? "From" : "To"}: {party.name} ·{" "}
+                      {party.details}
+                    </small>
+                  ))}
                   {transaction.branchName && <small>Branch: {transaction.branchName}</small>}
                   {transaction.externalTransfer && (
                     <small>
-                      {transaction.externalTransfer.rail} ·{" "}
-                      {transaction.externalTransfer.status.toLowerCase()}
+                      {transaction.externalTransfer.rail}
                       {transaction.externalTransfer.externalReference
                         ? ` · Ref ${transaction.externalTransfer.externalReference}`
                         : ""}
                     </small>
                   )}
+                  <span
+                    className={`${styles.pill} ${
+                      transaction.status === "FAILED"
+                        ? styles.transactionStatusFailed
+                        : transaction.status === "IN_PROGRESS"
+                          ? styles.transactionStatusInProgress
+                          : ""
+                    }`}
+                  >
+                    {transaction.status === "IN_PROGRESS"
+                      ? "In-progress"
+                      : transaction.status === "FAILED"
+                        ? "Failed"
+                        : "Successful"}
+                  </span>
                 </div>
                 <div>
                   {transaction.entries.map((entry, index) => (

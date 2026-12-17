@@ -4,6 +4,7 @@ export type DashboardIconName =
   | "overview"
   | "accounts"
   | "transactions"
+  | "currency"
   | "recipients"
   | "cards"
   | "notifications"
@@ -38,6 +39,14 @@ export default function DashboardIcon({ name }: { name: DashboardIconName }) {
       break;
     case "transactions":
       icon = <path d="M4 7h15l-3-3m4 13H5l3 3" />;
+      break;
+    case "currency":
+      icon = (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M16 8.5c-.7-.8-1.7-1.2-3-1.2-1.6 0-2.7.8-2.7 2s1 1.8 2.7 2.2 2.7 1 2.7 2.2-1.2 2-2.9 2c-1.3 0-2.4-.5-3.2-1.4M13 5.5v13" />
+        </>
+      );
       break;
     case "recipients":
       icon = (

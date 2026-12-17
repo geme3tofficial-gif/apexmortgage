@@ -1,4 +1,7 @@
-import { LedgerEntryDirection } from "@/generated/prisma/client";
+import {
+  LedgerEntryDirection,
+  MoneyMovementType,
+} from "@/generated/prisma/client";
 import { authorizeDashboardRequest } from "@/lib/dashboard/request";
 import { prisma } from "@/lib/prisma";
 
@@ -20,7 +23,8 @@ export async function GET(request: Request) {
     return Response.json({ error: "Unsupported transaction filter." }, { status: 400 });
   }
 
-  const transactions = await prisma.ledgerTransaction.findMany({
+  const [transactions, movementRequests] = await prisma.$transaction([
+    prisma.ledgerTransaction.findMany({
     where: {
       OR: [
         {
@@ -52,20 +56,32 @@ export async function GET(request: Request) {
       reason: true,
       createdAt: true,
       externalTransfer: {
-        select: { status: true, rail: true, externalReference: true },
+        select: {
+          status: true,
+          rail: true,
+          externalReference: true,
+          recipient: {
+            select: {
+              accountHolderName: true,
+              bankName: true,
+              accountNumberLastFour: true,
+            },
+          },
+        },
+      },
+      moneyMovementRequest: {
+        select: { status: true },
       },
       entries: {
-        where: {
-          OR: [
-            { account: { userId: auth.userId } },
-            { branchCashAccountId: { not: null } },
-          ],
-        },
         select: {
           direction: true,
           amount: true,
           account: {
-            select: { accountNumber: true, currency: true },
+            select: {
+              accountNumber: true,
+              currency: true,
+              user: { select: { id: true, firstName: true, lastName: true } },
+            },
           },
           branchCashAccount: { select: { name: true } },
         },
@@ -79,46 +95,264 @@ export async function GET(request: Request) {
         },
       },
     },
-  });
+    }),
+    prisma.moneyMovementRequest.findMany({
+      where: {
+        account: { userId: auth.userId },
+        ledgerTransactionId: null,
+        ...(search
+          ? { reason: { contains: search, mode: "insensitive" as const } }
+          : {}),
+        ...(direction
+          ? {
+              type:
+                direction === LedgerEntryDirection.CREDIT
+                  ? MoneyMovementType.COUNTER_DEPOSIT
+                  : {
+                      in: [
+                        MoneyMovementType.COUNTER_WITHDRAWAL,
+                        MoneyMovementType.WALLET_TRANSFER,
+                      ],
+                    },
+            }
+          : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      select: {
+        id: true,
+        type: true,
+        status: true,
+        amount: true,
+        currency: true,
+        reason: true,
+        createdAt: true,
+        account: {
+          select: {
+            accountNumber: true,
+            user: { select: { id: true, firstName: true, lastName: true } },
+          },
+        },
+        destinationAccount: {
+          select: {
+            accountNumber: true,
+            user: { select: { id: true, firstName: true, lastName: true } },
+          },
+        },
+        recipient: {
+          select: {
+            accountHolderName: true,
+            bankName: true,
+            accountNumberLastFour: true,
+          },
+        },
+        branchCashAccount: { select: { name: true } },
+      },
+    }),
+  ]);
 
   return Response.json(
     {
-      transactions: transactions.map((transaction) => ({
-        id: transaction.id,
-        type: transaction.type,
-        reason: transaction.reason,
-        createdAt: transaction.createdAt.toISOString(),
-        externalTransfer: transaction.externalTransfer
-          ? {
-              status: transaction.externalTransfer.status,
-              rail: transaction.externalTransfer.rail,
-              externalReference: transaction.externalTransfer.externalReference,
-            }
-          : null,
-        branchName:
-          transaction.entries.find((entry) => entry.branchCashAccount)
-            ?.branchCashAccount?.name ?? null,
-        entries: [
-          ...transaction.entries.flatMap((entry) =>
-          entry.account
-            ? [{
+      transactions: [
+        ...transactions.map((transaction) => {
+          const entries = [
+            ...transaction.entries.flatMap((entry) => {
+              if (!entry.account) return [];
+              const lastFour = entry.account.accountNumber.slice(-4);
+              return [{
                 direction: entry.direction,
                 amount: entry.amount.toString(),
-                currency: entry.account.currency,
-                accountNumberLastFour: entry.account.accountNumber.slice(-4),
-                accountLabel: `•••• ${entry.account.accountNumber.slice(-4)}`,
-              }]
-            : [],
-          ),
-          ...transaction.currencyWalletEntries.map((entry) => ({
-            direction: entry.direction,
-            amount: entry.amount.toString(),
-            currency: entry.wallet.currency.trim(),
-            accountNumberLastFour: "",
-            accountLabel: `FX wallet · ${entry.wallet.currency.trim()}`,
-          })),
-        ],
-      })),
+                currency: entry.account.currency.trim(),
+                accountNumberLastFour: lastFour,
+                accountLabel: `•••• ${lastFour}`,
+                accountHolderName:
+                  `${entry.account.user.firstName} ${entry.account.user.lastName}`.trim(),
+                branchName: null,
+                isCustomerAccount: entry.account.user.id === auth.userId,
+              }];
+            }),
+            ...transaction.entries.flatMap((entry) =>
+              entry.branchCashAccount
+                ? [{
+                    direction: entry.direction,
+                    amount: entry.amount.toString(),
+                    currency: "",
+                    accountNumberLastFour: "",
+                    accountLabel: `Branch cash · ${entry.branchCashAccount.name}`,
+                    accountHolderName: entry.branchCashAccount.name,
+                    branchName: entry.branchCashAccount.name,
+                    isCustomerAccount: true,
+                  }]
+                : [],
+            ),
+            ...transaction.currencyWalletEntries.map((entry) => ({
+              direction: entry.direction,
+              amount: entry.amount.toString(),
+              currency: entry.wallet.currency.trim(),
+              accountNumberLastFour: "",
+              accountLabel: `FX wallet · ${entry.wallet.currency.trim()}`,
+              accountHolderName: "FX wallet",
+              branchName: null,
+              isCustomerAccount: true,
+            })),
+          ];
+          const parties = entries.map((entry) => ({
+            role: entry.direction === "DEBIT" ? "SENDER" as const : "RECEIVER" as const,
+            name: entry.branchName
+              ? `Branch · ${entry.accountHolderName}`
+              : entry.accountHolderName,
+            details: entry.accountLabel,
+          }));
+          if (transaction.externalTransfer) {
+            parties.push({
+              role: "RECEIVER",
+              name: transaction.externalTransfer.recipient.accountHolderName,
+              details: [
+                transaction.externalTransfer.recipient.bankName,
+                `•••• ${transaction.externalTransfer.recipient.accountNumberLastFour}`,
+              ].filter(Boolean).join(" · "),
+            });
+          } else if (parties.length === 1) {
+            parties.push({
+              role: parties[0].role === "SENDER" ? "RECEIVER" : "SENDER",
+              name: "Surecrest Bank",
+              details: "Bank",
+            });
+          }
+          const status =
+            transaction.externalTransfer?.status === "PENDING" ||
+            transaction.moneyMovementRequest?.status === "PENDING"
+              ? "IN_PROGRESS"
+              : transaction.externalTransfer?.status === "FAILED" ||
+                  transaction.moneyMovementRequest?.status === "REJECTED"
+                ? "FAILED"
+                : "SUCCESSFUL";
+          return {
+            id: transaction.id,
+            type: transaction.type,
+            reason: transaction.reason,
+            createdAt: transaction.createdAt.toISOString(),
+            externalTransfer: transaction.externalTransfer
+              ? {
+                  status: transaction.externalTransfer.status,
+                  rail: transaction.externalTransfer.rail,
+                  externalReference: transaction.externalTransfer.externalReference,
+                  recipient: {
+                    accountHolderName:
+                      transaction.externalTransfer.recipient.accountHolderName,
+                    bankName: transaction.externalTransfer.recipient.bankName,
+                    accountNumberLastFour:
+                      transaction.externalTransfer.recipient.accountNumberLastFour,
+                  },
+                }
+              : null,
+            status,
+            parties,
+            branchName:
+              transaction.entries.find((entry) => entry.branchCashAccount)
+                ?.branchCashAccount?.name ?? null,
+            entries: entries
+              .filter((entry) => entry.isCustomerAccount)
+              .map((entry) => ({
+                direction: entry.direction,
+                amount: entry.amount,
+                currency: entry.currency,
+                accountNumberLastFour: entry.accountNumberLastFour,
+                accountLabel: entry.accountLabel,
+                accountHolderName: entry.accountHolderName,
+                branchName: entry.branchName,
+              })),
+          };
+        }),
+        ...movementRequests.map((movement) => {
+          const isDeposit = movement.type === MoneyMovementType.COUNTER_DEPOSIT;
+          const accountDirection = isDeposit ? "CREDIT" : "DEBIT";
+          const lastFour = movement.account.accountNumber.slice(-4);
+          const accountName =
+            `${movement.account.user.firstName} ${movement.account.user.lastName}`.trim();
+          const accountEntry = {
+            direction: accountDirection,
+            amount: movement.amount.toString(),
+            currency: movement.currency.trim(),
+            accountNumberLastFour: lastFour,
+            accountLabel: `•••• ${lastFour}`,
+            accountHolderName: accountName,
+            branchName: null,
+            isCustomerAccount: true,
+          };
+          const destinationEntry = movement.destinationAccount
+            ? {
+                direction: "CREDIT",
+                amount: movement.amount.toString(),
+                currency: movement.currency.trim(),
+                accountNumberLastFour:
+                  movement.destinationAccount.accountNumber.slice(-4),
+                accountLabel: `•••• ${movement.destinationAccount.accountNumber.slice(-4)}`,
+                accountHolderName:
+                  `${movement.destinationAccount.user.firstName} ${movement.destinationAccount.user.lastName}`.trim(),
+                branchName: null,
+                isCustomerAccount: movement.destinationAccount.user.id === auth.userId,
+              }
+            : null;
+          const branchEntry = movement.branchCashAccount
+            ? {
+                direction: isDeposit ? "DEBIT" : "CREDIT",
+                amount: movement.amount.toString(),
+                currency: movement.currency.trim(),
+                accountNumberLastFour: "",
+                accountLabel: `Branch cash · ${movement.branchCashAccount.name}`,
+                accountHolderName: movement.branchCashAccount.name,
+                branchName: movement.branchCashAccount.name,
+                isCustomerAccount: true,
+              }
+            : null;
+          const entries = [
+            accountEntry,
+            ...(destinationEntry ? [destinationEntry] : []),
+            ...(branchEntry ? [branchEntry] : []),
+          ];
+          const parties = entries.map((entry) => ({
+            role: entry.direction === "DEBIT" ? "SENDER" as const : "RECEIVER" as const,
+            name: entry.branchName
+              ? `Branch · ${entry.accountHolderName}`
+              : entry.accountHolderName,
+            details: entry.accountLabel,
+          }));
+          if (movement.recipient) {
+            parties.push({
+              role: "RECEIVER",
+              name: movement.recipient.accountHolderName,
+              details: [
+                movement.recipient.bankName,
+                `•••• ${movement.recipient.accountNumberLastFour}`,
+              ].filter(Boolean).join(" · "),
+            });
+          }
+          return {
+            id: movement.id,
+            type: movement.type,
+            reason: movement.reason,
+            createdAt: movement.createdAt.toISOString(),
+            externalTransfer: null,
+            status: movement.status === "PENDING" ? "IN_PROGRESS" : "FAILED",
+            parties,
+            branchName: movement.branchCashAccount?.name ?? null,
+            entries: entries
+              .filter((entry) => entry.isCustomerAccount)
+              .map((entry) => ({
+                direction: entry.direction,
+                amount: entry.amount,
+                currency: entry.currency,
+                accountNumberLastFour: entry.accountNumberLastFour,
+                accountLabel: entry.accountLabel,
+                accountHolderName: entry.accountHolderName,
+                branchName: entry.branchName,
+              })),
+          };
+        }),
+      ]
+        .sort((first, second) => second.createdAt.localeCompare(first.createdAt))
+        .slice(0, 100),
     },
     { headers: { "Cache-Control": "no-store" } },
   );

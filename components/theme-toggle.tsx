@@ -21,7 +21,7 @@ function getServerThemeSnapshot() {
   return false;
 }
 
-export default function ThemeToggle() {
+export default function ThemeToggle({ menuItem = false }: { menuItem?: boolean }) {
   const isDark = useSyncExternalStore(
     subscribeToThemeChanges,
     getThemeSnapshot,
@@ -44,6 +44,7 @@ export default function ThemeToggle() {
       aria-pressed={isDark}
       className="theme-toggle"
       onClick={toggleTheme}
+      role={menuItem ? "menuitem" : undefined}
       title={`Switch to ${isDark ? "light" : "dark"} mode`}
       type="button"
     >

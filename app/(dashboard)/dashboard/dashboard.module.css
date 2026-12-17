@@ -259,8 +259,9 @@
 }
 
 .notificationButton {
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
   color: var(--navy);
   display: inline-flex;
   height: 40px;
@@ -289,8 +290,13 @@
 }
 
 .notificationButton:focus-visible {
-  outline: 3px solid rgb(200 162 83 / 40%);
-  outline-offset: 2px;
+  box-shadow: 0 0 0 2px rgb(200 162 83 / 45%);
+  outline: 0;
+}
+
+.notificationButton svg {
+  height: 20px;
+  width: 20px;
 }
 
 .profileToggle {
@@ -307,9 +313,9 @@
   display: inline-flex;
   font-size: 11px;
   font-weight: 750;
-  height: 40px;
+  height: 36px;
   justify-content: center;
-  width: 40px;
+  width: 36px;
 }
 
 .profileAvatarImage {
@@ -386,6 +392,103 @@
 .profileMenu button:hover {
   background: var(--blue-soft);
   color: var(--navy);
+}
+
+.profileThemeControl {
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  color: var(--ink);
+  display: flex;
+  font-size: 12px;
+  justify-content: space-between;
+  padding: 4px 10px;
+}
+
+.profileThemeControl :global(.theme-toggle) {
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: var(--navy);
+  flex-basis: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  width: 36px;
+}
+
+.profileThemeControl :global(.theme-toggle:hover) {
+  background: var(--blue-soft);
+  color: var(--gold);
+}
+
+.baseCurrencySelector {
+  align-items: center;
+  background: transparent;
+  border-radius: 8px;
+  color: var(--navy);
+  cursor: pointer;
+  display: inline-flex;
+  gap: 6px;
+  height: 40px;
+  justify-content: center;
+  padding: 0 8px;
+  position: relative;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.currencySymbolIcon {
+  align-items: center;
+  background: var(--blue-soft);
+  border-radius: 50%;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 750;
+  height: 23px;
+  justify-content: center;
+  width: 23px;
+}
+
+.currencySelectorChevron {
+  color: currentColor;
+  flex: 0 0 auto;
+  transition: transform 140ms ease;
+}
+
+.currencyCode {
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.baseCurrencySelector:hover,
+.baseCurrencySelector:focus-within {
+  background: var(--blue-soft);
+  color: var(--gold);
+}
+
+.baseCurrencySelector:hover .currencySelectorChevron,
+.baseCurrencySelector:focus-within .currencySelectorChevron {
+  transform: translateY(1px);
+}
+
+.baseCurrencySelector select {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: transparent;
+  cursor: pointer;
+  font: inherit;
+  height: 100%;
+  inset: 0;
+  opacity: 0;
+  outline: 0;
+  position: absolute;
+  width: 100%;
+  z-index: 1;
+}
+
+.baseCurrencySelector option {
+  background: #fff;
+  color: #000;
 }
 
 .dashboardContent {
@@ -1949,16 +2052,24 @@
     display: inline-flex;
     flex-direction: column;
     gap: 4px;
-    height: 40px;
-    padding: 0 10px;
-    width: 40px;
+    background: transparent;
+    border: 0;
+    height: 32px;
+    min-height: 32px;
+    padding: 0 8px;
+    width: 32px;
   }
 
   .topbarLeading {
     align-items: center;
     display: flex;
     flex: 0 0 auto;
-    gap: 2px;
+    gap: 0;
+    margin-left: -6px;
+  }
+
+  .topbarBrand {
+    display: none;
   }
 
   .topbarTitle {
@@ -1967,6 +2078,11 @@
 
   .topbarTitle span {
     display: none;
+  }
+
+  .topbarTitle strong {
+    font-size: 13px;
+    white-space: nowrap;
   }
 
   .mobileMenuButton span {
@@ -1979,12 +2095,23 @@
   .topbar {
     gap: 11px;
     min-height: 66px;
-    padding-left: 14px;
+    padding-left: 9px;
     padding-right: 14px;
   }
 
   .topbarActions {
-    gap: 10px;
+    gap: 7px;
+  }
+
+  .notificationButton {
+    height: 36px;
+    min-height: 36px;
+    width: 36px;
+  }
+
+  .profileAvatar {
+    height: 36px;
+    width: 36px;
   }
 
   .dashboardContent {
@@ -2165,6 +2292,36 @@
   justify-content: space-between;
 }
 
+.defaultAccountSelect {
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.defaultAccountSelect select {
+  appearance: auto;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  max-width: min(100%, 290px);
+  padding: 3px 22px 3px 0;
+  text-transform: uppercase;
+}
+
+.defaultAccountSelect select:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.defaultAccountSelect option {
+  background: var(--workspace-background);
+  color: var(--ink);
+}
+
 .overviewAccountLabel {
   color: var(--ink);
   font-size: 12px;
@@ -2261,9 +2418,60 @@
   justify-content: space-between;
 }
 
-.overviewCardAccountMeta,
+.overviewCardAccountMeta {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
 .overviewCardBalance {
   display: none;
+}
+
+.overviewCardAccountSelect {
+  display: inline-flex;
+  max-width: min(72%, 250px);
+  position: relative;
+}
+
+.overviewCardAccountSelect::after {
+  color: #e5ca87;
+  content: "⌄";
+  font-size: 15px;
+  line-height: 1;
+  pointer-events: none;
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-55%);
+}
+
+.overviewCardAccountSelect select {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.6px;
+  max-width: 100%;
+  outline: 0;
+  overflow: hidden;
+  padding: 4px 19px 4px 0;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+}
+
+.overviewCardAccountSelect select:focus-visible {
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px rgb(229 202 135 / 70%);
+}
+
+.overviewCardAccountSelect option {
+  background: var(--workspace-background);
+  color: var(--ink);
 }
 
 .overviewCardEmblem {
@@ -2695,6 +2903,16 @@
   padding: 5px 8px;
 }
 
+.transactionStatusFailed {
+  background: #fae9e9;
+  color: #a33131;
+}
+
+.transactionStatusInProgress {
+  background: #fff3d8;
+  color: #805d12;
+}
+
 .overviewAccountList {
   display: grid;
 }
@@ -2837,13 +3055,6 @@
     display: block;
   }
 
-  .overviewCardAccountType {
-    font-size: 11px;
-    font-weight: 750;
-    letter-spacing: 1.2px;
-    text-transform: uppercase;
-  }
-
   .overviewCardStatus {
     background: rgb(255 255 255 / 15%);
     border: 1px solid rgb(255 255 255 / 34%);
@@ -2871,8 +3082,12 @@
     line-height: 1.1;
   }
 
-  .overviewMetrics .overviewMetric:first-child {
+  .overviewMetrics .cashCardMetric {
     display: none;
+  }
+
+  .overviewMetrics .overviewMetric:first-child {
+    border-left: 0;
   }
 
   .overviewActionGrid {
@@ -3341,6 +3556,57 @@
 
 :global(html[data-theme="dark"]) .dashboardShell .theme-toggle {
   color: #e6edf7;
+}
+
+:global(html[data-theme="dark"]) .dashboardShell .overviewCardAccountSelect select {
+  background: transparent;
+  border: 0;
+  color: #fff;
+}
+
+:global(html[data-theme="dark"]) .dashboardShell .currencySymbolIcon {
+  background: #1e3554;
+  color: #e6edf7;
+}
+
+:global(html[data-theme="dark"]) .dashboardShell .baseCurrencySelector {
+  color: #e6edf7;
+}
+
+:global(html[data-theme="dark"]) .dashboardShell .baseCurrencySelector select {
+  background: transparent;
+  border: 0;
+  color: #e6edf7;
+}
+
+:global(html[data-theme="dark"]) .dashboardShell .baseCurrencySelector option {
+  background: #0b1220;
+  color: #e6edf7;
+}
+
+@media (max-width: 600px) {
+  .topbarActions {
+    gap: 9px;
+  }
+
+  .baseCurrencySelector {
+    gap: 3px;
+    padding-inline: 5px;
+  }
+
+  .baseCurrencySelector select {
+    font-size: 10px;
+  }
+}
+
+:global(html[data-theme="dark"]) .dashboardShell .transactionStatusFailed {
+  background: #49272d;
+  color: #ffc1c1;
+}
+
+:global(html[data-theme="dark"]) .dashboardShell .transactionStatusInProgress {
+  background: #40341e;
+  color: #f0d48a;
 }
 
 :global(html[data-theme="dark"]) .dashboardShell .brandEmblem,

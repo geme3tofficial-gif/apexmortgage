@@ -4,7 +4,17 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { currencyMinorUnits } from "@/lib/currencies";
+import {
+  currencyMinorUnits,
+  isSupportedCurrency,
+  supportedCurrencies,
+} from "@/lib/currencies";
+import {
+  customerBaseCurrencyChangedEvent,
+  customerBaseCurrencyStorageKey,
+  customerDefaultAccountChangedEvent,
+  customerDefaultAccountStorageKey,
+} from "@/lib/customer-account-preference";
 import ThemeToggle from "@/components/theme-toggle";
 import DashboardModal from "./dashboard-modal";
 import DashboardIcon, { type DashboardIconName } from "./dashboard-icon";
@@ -53,7 +63,7 @@ type DashboardToast = {
 };
 
 type DashboardSummary = {
-  user: { firstName: string; lastName: string };
+  user: { loginId: string; firstName: string; lastName: string };
   transferRequestsEnabled: boolean;
   accounts: Account[];
 };
@@ -98,6 +108,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const pathname = usePathname();
   const router = useRouter();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [baseCurrency, setBaseCurrency] = useState<(typeof supportedCurrencies)[number]>("USD");
   const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [recipientsLoading, setRecipientsLoading] = useState(false);
@@ -126,6 +137,29 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const mobileNavOpen = mobileNavPath === pathname;
   const rewardPoints =
     summary?.accounts.reduce((total, account) => total + Number(account.rewardPoints), 0) ?? 0;
+
+  useEffect(() => {
+    const updateBaseCurrencyFromAccount = (event: Event) => {
+      if (!(event instanceof CustomEvent) || !summary) return;
+      if (window.localStorage.getItem(customerBaseCurrencyStorageKey(summary.user.loginId))) {
+        return;
+      }
+      const accountId = (event.detail as { accountId?: unknown } | null)?.accountId;
+      const account = summary.accounts.find((item) => item.id === accountId);
+      if (account && isSupportedCurrency(account.currency)) {
+        setBaseCurrency(account.currency);
+      }
+    };
+    window.addEventListener(
+      customerDefaultAccountChangedEvent,
+      updateBaseCurrencyFromAccount,
+    );
+    return () =>
+      window.removeEventListener(
+        customerDefaultAccountChangedEvent,
+        updateBaseCurrencyFromAccount,
+      );
+  }, [summary]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -199,8 +233,39 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           `Could not load your account details (HTTP ${response.status}).`,
       );
     }
-    setSummary((await response.json()) as DashboardSummary);
+    const result = (await response.json()) as DashboardSummary;
+    setSummary(result);
+    const savedAccountId = window.localStorage.getItem(
+      customerDefaultAccountStorageKey(result.user.loginId),
+    );
+    const defaultAccount =
+      result.accounts.find((account) => account.id === savedAccountId) ??
+      result.accounts.find((account) => account.status === "ACTIVE") ??
+      result.accounts[0];
+    const savedCurrency = window.localStorage.getItem(
+      customerBaseCurrencyStorageKey(result.user.loginId),
+    );
+    const preferredCurrency = savedCurrency ?? "";
+    const accountCurrency = defaultAccount?.currency ?? "";
+    const nextBaseCurrency = isSupportedCurrency(preferredCurrency)
+      ? preferredCurrency
+      : isSupportedCurrency(accountCurrency)
+        ? accountCurrency
+        : "USD";
+    setBaseCurrency(nextBaseCurrency);
   }, [router]);
+
+  function chooseBaseCurrency(currency: (typeof supportedCurrencies)[number]) {
+    setBaseCurrency(currency);
+    if (!summary) return;
+    window.localStorage.setItem(
+      customerBaseCurrencyStorageKey(summary.user.loginId),
+      currency,
+    );
+    window.dispatchEvent(
+      new CustomEvent(customerBaseCurrencyChangedEvent, { detail: { currency } }),
+    );
+  }
 
   const loadUnreadNotificationCount = useCallback(async () => {
     const response = await fetch("/api/account/notifications", {
@@ -661,6 +726,17 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       <div className={styles.dashboardWorkspace}>
         <header className={styles.topbar}>
           <div className={styles.topbarLeading}>
+            <button
+              aria-expanded={mobileNavOpen}
+              aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"}
+              className={styles.mobileMenuButton}
+              onClick={() => setMobileNavPath(mobileNavOpen ? null : pathname)}
+              type="button"
+            >
+              <span />
+              <span />
+              <span />
+            </button>
             <Link aria-label="Surecrest Bank home" className={styles.topbarBrand} href="/">
               <Image
                 alt=""
@@ -678,7 +754,39 @@ export default function DashboardShell({ children }: { children: React.ReactNode
             </strong>
           </div>
           <div className={styles.topbarActions}>
-            <ThemeToggle />
+            <label className={styles.baseCurrencySelector}>
+              <span aria-hidden="true" className={styles.currencySymbolIcon}>
+                {getCurrencySymbol(baseCurrency)}
+              </span>
+              <span aria-hidden="true" className={styles.currencyCode}>
+                {baseCurrency}
+              </span>
+              <span className={styles.srOnly}>Total asset currency</span>
+              <select
+                aria-label="Currency for total assets"
+                disabled={!summary}
+                onChange={(event) => {
+                  if (isSupportedCurrency(event.target.value)) {
+                    chooseBaseCurrency(event.target.value);
+                  }
+                }}
+                value={baseCurrency}
+              >
+                {supportedCurrencies.map((currency) => (
+                  <option key={currency} value={currency}>{currency}</option>
+                ))}
+              </select>
+              <svg
+                aria-hidden="true"
+                className={styles.currencySelectorChevron}
+                fill="none"
+                height="12"
+                viewBox="0 0 24 24"
+                width="12"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </label>
           <Link
             aria-label={
               unreadNotificationCount > 0
@@ -744,6 +852,10 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                       ×
                     </button>
                   </div>
+                  <div className={styles.profileThemeControl}>
+                    <span>Dark mode</span>
+                    <ThemeToggle menuItem />
+                  </div>
                   <Link
                     href="/dashboard/settings"
                     onClick={() => setProfileMenuPath(null)}
@@ -774,17 +886,6 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                 </div>
               )}
             </div>
-            <button
-              aria-expanded={mobileNavOpen}
-              aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"}
-              className={styles.mobileMenuButton}
-              onClick={() => setMobileNavPath(mobileNavOpen ? null : pathname)}
-              type="button"
-            >
-              <span />
-              <span />
-              <span />
-            </button>
           </div>
         </header>
 
@@ -1208,4 +1309,14 @@ function getTransferUnavailableReason(account: Account) {
   if (account.isDemo) return "demo account unavailable";
   if (!account.transferAccess) return "transfer access disabled";
   return null;
+}
+
+function getCurrencySymbol(currency: string) {
+  return new Intl.NumberFormat("en", {
+    currency,
+    maximumFractionDigits: 0,
+    style: "currency",
+  })
+    .formatToParts(0)
+    .find((part) => part.type === "currency")?.value ?? currency;
 }
