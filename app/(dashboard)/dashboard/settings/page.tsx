@@ -18,19 +18,23 @@ export default function SettingsPage() {
   const [profileImageFile, setProfileImageFile] = useState<File | null>(null);
   const [profileImageBusy, setProfileImageBusy] = useState(false);
   const [transactionPinConfigured, setTransactionPinConfigured] = useState(false);
+  const [mfaEnabled, setMfaEnabled] = useState(false);
   const [securityQuestions, setSecurityQuestions] = useState<string[]>([]);
-  const [pinModal, setPinModal] = useState<"change" | "reset" | null>(null);
+  const [pinModal, setPinModal] = useState<"change" | "authenticator" | "reset" | null>(null);
+  const [pendingPinValues, setPendingPinValues] = useState<Record<string, string> | null>(null);
 
   useEffect(() => {
     fetch("/api/account/settings/transaction-pin", { cache: "no-store" })
       .then(async (response) => {
         const result = (await response.json()) as {
           configured?: boolean;
+          mfaEnabled?: boolean;
           securityQuestions?: string[];
           error?: string;
         };
         if (!response.ok) throw new Error(result.error ?? "Could not load transaction PIN settings.");
         setTransactionPinConfigured(Boolean(result.configured));
+        setMfaEnabled(Boolean(result.mfaEnabled));
         setSecurityQuestions(result.securityQuestions ?? []);
       })
       .catch((loadError) => {
@@ -83,6 +87,13 @@ export default function SettingsPage() {
       setError("The transaction PINs do not match.");
       return;
     }
+    setError("");
+    setPendingPinValues(values);
+    setPinModal("authenticator");
+  }
+
+  async function submitTransactionPinAuthenticator(values: Record<string, string>) {
+    if (!pendingPinValues) return;
     if (!/^\d{6}$/.test(values.authenticatorCode ?? "")) {
       setError("Enter the six-digit authenticator code.");
       return;
@@ -95,9 +106,9 @@ export default function SettingsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          pin: values.pin,
-          confirmation: values.confirmation,
-          currentPin: values.currentPin || undefined,
+          pin: pendingPinValues.pin,
+          confirmation: pendingPinValues.confirmation,
+          currentPin: pendingPinValues.currentPin || undefined,
           authenticatorCode: values.authenticatorCode,
         }),
       });
@@ -105,6 +116,7 @@ export default function SettingsPage() {
       if (!response.ok) throw new Error(result.error ?? "Could not update the transaction PIN.");
       setTransactionPinConfigured(Boolean(result.configured));
       setMessage(result.message ?? "Transaction PIN updated.");
+      setPendingPinValues(null);
       setPinModal(null);
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : "Could not update the transaction PIN.");
@@ -433,45 +445,83 @@ export default function SettingsPage() {
         <div className={styles.listPanelHeader}>
           <h2>Transaction PIN</h2>
         </div>
-        <p className={styles.modalCopy}>
-          {transactionPinConfigured
-            ? "A transaction PIN is configured."
-            : "Create your transaction PIN for every transaction."}
-        </p>
-        <div className={styles.formActions}>
-          <button className={styles.buttonPrimary} onClick={() => setPinModal("change")} type="button">
-            {transactionPinConfigured ? "Change transaction PIN" : "Create transaction PIN"}
-          </button>
-        </div>
-      </section>
-
-      <section className={styles.listPanel}>
-        <div className={styles.listPanelHeader}>
-          <h2>Reset transaction PIN with security questions</h2>
-        </div>
-        {securityQuestions.length === 2 ? (
-          <button className={styles.buttonSecondary} onClick={() => setPinModal("reset")} type="button">
-            Reset transaction PIN
-          </button>
+        {transactionPinConfigured ? (
+          <>
+            <p className={styles.modalCopy}>A transaction PIN is configured.</p>
+            <div className={styles.formActions}>
+              {mfaEnabled ? (
+                <button className={styles.buttonPrimary} onClick={() => setPinModal("change")} type="button">
+                  Change transaction PIN
+                </button>
+              ) : (
+                <Link className={styles.buttonLink} href="/dashboard/two-factor-authentication">
+                  Set up authenticator app
+                </Link>
+              )}
+            </div>
+          </>
         ) : (
-          <p className={styles.modalCopy}>Security questions are not configured for this account.</p>
+          <>
+            <p className={styles.modalCopy}>Create your transaction PIN for every transaction.</p>
+            <div className={styles.formActions}>
+              {mfaEnabled ? (
+                <button className={styles.buttonPrimary} onClick={() => setPinModal("change")} type="button">
+                  Create transaction PIN
+                </button>
+              ) : (
+                <Link className={styles.buttonLink} href="/dashboard/two-factor-authentication">
+                  Set up authenticator app to create transaction PIN
+                </Link>
+              )}
+            </div>
+          </>
         )}
       </section>
 
-      {pinModal === "change" && (
+      {transactionPinConfigured && (
+        <section className={styles.listPanel}>
+          <div className={styles.listPanelHeader}>
+            <h2>Reset transaction PIN with security questions</h2>
+          </div>
+          {securityQuestions.length === 2 ? (
+            <button className={styles.buttonSecondary} onClick={() => setPinModal("reset")} type="button">
+              Reset transaction PIN
+            </button>
+          ) : (
+            <p className={styles.modalCopy}>Security questions are not configured for this account.</p>
+          )}
+        </section>
+      )}
+
+      {pinModal === "change" && mfaEnabled && (
         <PinCodeModal
           busy={busy}
+          description={transactionPinConfigured
+            ? "Enter your current PIN, then enter and confirm your new transaction PIN."
+            : "Enter and confirm your new transaction PIN."}
           fields={[
             ...(transactionPinConfigured
               ? [{ key: "currentPin", label: "Current transaction PIN", kind: "pin" as const }]
               : []),
             { key: "pin", label: "New transaction PIN", kind: "pin" },
             { key: "confirmation", label: "Confirm transaction PIN", kind: "pin" },
-            { key: "authenticatorCode", label: "Authenticator app code", kind: "text" },
           ]}
           onClose={() => setPinModal(null)}
           onSubmit={changeTransactionPin}
           title={transactionPinConfigured ? "Change transaction PIN" : "Create transaction PIN"}
+        />
+      )}
+      {pinModal === "authenticator" && (
+        <PinCodeModal
+          busy={busy}
+          description="Enter the six-digit code from your authenticator app."
+          fields={[{ key: "authenticatorCode", label: "Authenticator app code", kind: "code" }]}
+          onClose={() => {
+            setPendingPinValues(null);
+            setPinModal(null);
+          }}
+          onSubmit={submitTransactionPinAuthenticator}
+          title="Authenticator app code"
         />
       )}
       {pinModal === "reset" && (

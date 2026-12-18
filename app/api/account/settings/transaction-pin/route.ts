@@ -20,8 +20,18 @@ export async function GET(request: Request) {
       securityQuestion2: true,
     },
   });
+  const supabase = await createSupabaseServerClient();
+  const { data: factors, error: factorsError } = await supabase.auth.mfa.listFactors();
+  if (factorsError) {
+    return Response.json(
+      { error: "Could not load authenticator settings." },
+      { status: 500 },
+    );
+  }
+
   return Response.json({
     configured: Boolean(security?.transactionPinHash),
+    mfaEnabled: factors.totp.some((factor) => factor.status === "verified"),
     securityQuestions: security?.securityQuestion1 && security.securityQuestion2
       ? [security.securityQuestion1, security.securityQuestion2]
       : [],

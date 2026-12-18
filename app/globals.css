@@ -73,7 +73,6 @@ body {
 .brand-loader {
   align-items: center;
   display: flex;
-  gap: 12px;
   width: max-content;
 }
 
@@ -104,21 +103,6 @@ body {
   object-fit: contain;
   position: relative;
   width: 52px;
-}
-
-.brand-loader-name {
-  color: var(--navy);
-  font-size: 15px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.brand-loader-name strong {
-  font-weight: 750;
-}
-
-.landing-page-loader .brand-loader-name {
-  color: #fff;
 }
 
 .landing-page-loader .brand-loader-emblem {

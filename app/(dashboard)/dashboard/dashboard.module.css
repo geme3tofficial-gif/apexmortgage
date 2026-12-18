@@ -613,6 +613,7 @@
   background: #fff;
   border: 1px solid var(--border);
   border-radius: 12px;
+  font-family: "Courier New", Courier, monospace;
   overflow: hidden;
   padding: 22px;
   position: relative;
@@ -648,8 +649,22 @@
 
 .receiptHeader strong {
   color: var(--navy);
-  font-family: Georgia, "Times New Roman", serif;
   font-size: 21px;
+}
+
+.receiptHeader img {
+  background: #fff;
+  border: 1px solid #dfe6ed;
+  border-radius: 8px;
+  filter: none;
+  padding: 5px;
+}
+
+.receiptHeader span {
+  color: #46566a;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  margin-top: 2px;
 }
 
 .receiptStatus {
@@ -1275,6 +1290,27 @@
 
 .dataRow time {
   white-space: nowrap;
+}
+
+.receiptActions {
+  align-items: flex-end;
+  display: grid;
+  gap: 7px;
+  justify-items: end;
+  min-width: 112px;
+}
+
+.receiptActions time {
+  color: var(--muted);
+  font-size: 10px;
+  margin-bottom: 3px;
+  text-align: right;
+}
+
+.receiptActions button {
+  min-height: 30px;
+  padding: 0 10px;
+  width: 112px;
 }
 
 .notificationList {
@@ -2283,6 +2319,14 @@
 
   .dataRow > :last-child {
     grid-column: 1 / -1;
+  }
+
+  .receiptActions {
+    justify-items: start;
+  }
+
+  .receiptActions time {
+    text-align: left;
   }
 
   .pageHeading {

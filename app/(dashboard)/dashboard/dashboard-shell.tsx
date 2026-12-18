@@ -618,7 +618,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           reference: result.requestId ?? "",
           amount: String(pendingTransferBody.amount ?? ""),
           currency: sourceAccount?.currency ?? "",
-          description: String(pendingTransferBody.description ?? "") || "Peer-to-peer transfer",
+          description: String(pendingTransferBody.description ?? "") || "Bank transfer",
           senderName: `${summary?.user.firstName ?? ""} ${summary?.user.lastName ?? ""}`.trim(),
           senderAccount: sourceAccount ? `•••• ${sourceAccount.accountNumberLastFour}` : "",
           receiverName:
@@ -1417,7 +1417,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
               />
               <div>
                 <strong>Surecrest Bank</strong>
-                <span>Peer-to-peer transfer receipt</span>
+                <span>Bank transfer receipt</span>
               </div>
             </header>
             <div className={styles.receiptStatus}>Transaction successful</div>
@@ -1474,7 +1474,7 @@ async function shareTransferReceipt(receipt: {
   createdAt: string;
 }) {
   const text = [
-    "Surecrest Bank — Peer-to-peer transfer receipt",
+    "Surecrest Bank — Bank transfer receipt",
     `Status: Successful`,
     `Reference: ${receipt.reference}`,
     `Amount: ${formatReceiptAmount(receipt.amount, receipt.currency)}`,
@@ -1485,7 +1485,7 @@ async function shareTransferReceipt(receipt: {
   ].join("\n");
 
   if (navigator.share) {
-    await navigator.share({ title: "Surecrest transfer receipt", text });
+    await navigator.share({ title: "Surecrest Bank transfer receipt", text });
     return;
   }
   await navigator.clipboard.writeText(text);

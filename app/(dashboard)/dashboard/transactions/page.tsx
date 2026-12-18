@@ -1,8 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { currencyMinorUnits } from "@/lib/currencies";
+import DashboardModal from "../dashboard-modal";
 import { ListingSkeleton } from "../dashboard-skeleton";
 import styles from "../dashboard.module.css";
 
@@ -44,6 +46,7 @@ export default function TransactionsPage() {
   const [direction, setDirection] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [selectedReceipt, setSelectedReceipt] = useState<Transaction | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -131,6 +134,97 @@ export default function TransactionsPage() {
     link.download = "apex-transactions.csv";
     link.click();
     URL.revokeObjectURL(url);
+  }
+
+  function receiptReference(transaction: Transaction) {
+    return transaction.externalTransfer?.externalReference || transaction.id;
+  }
+
+  function receiptAmount(transaction: Transaction) {
+    const entry = transaction.entries[0];
+    if (!entry) return "—";
+    return `${entry.currency} ${Number(entry.amount).toLocaleString("en-US", {
+      minimumFractionDigits: currencyMinorUnits(entry.currency),
+      maximumFractionDigits: currencyMinorUnits(entry.currency),
+    })}`;
+  }
+
+  function partyNames(transaction: Transaction, role: "SENDER" | "RECEIVER") {
+    return transaction.parties
+      .filter((party) => party.role === role)
+      .map((party) => `${party.name}${party.details ? ` ${party.details}` : ""}`)
+      .join("; ") || "—";
+  }
+
+  async function shareReceipt(transaction: Transaction) {
+    const text = [
+      "Surecrest Bank — Bank transfer receipt",
+      `Status: ${transaction.status === "SUCCESSFUL" ? "Successful" : transaction.status === "FAILED" ? "Failed" : "In-progress"}`,
+      `Reference: ${receiptReference(transaction)}`,
+      `Date: ${formatDate(transaction.createdAt)}`,
+      `Amount: ${receiptAmount(transaction)}`,
+      `Sender: ${partyNames(transaction, "SENDER")}`,
+      `Receiver: ${partyNames(transaction, "RECEIVER")}`,
+      `Description: ${transaction.reason || transactionTypeLabel(transaction.type)}`,
+    ].join("\n");
+
+    if (navigator.share) {
+      await navigator.share({ title: "Surecrest Bank transfer receipt", text });
+      return;
+    }
+    await navigator.clipboard.writeText(text);
+  }
+
+  async function downloadReceipt(transaction: Transaction) {
+    const { jsPDF } = await import("jspdf");
+    const status =
+      transaction.status === "SUCCESSFUL"
+        ? "Successful"
+        : transaction.status === "FAILED"
+          ? "Failed"
+          : "In-progress";
+    const pdf = new jsPDF({ unit: "mm", format: "a4" });
+    pdf.setFont("courier", "normal");
+    pdf.setTextColor(23, 38, 58);
+    pdf.setFontSize(18);
+    pdf.text("SURECREST BANK", 20, 22);
+    pdf.setFontSize(11);
+    pdf.text("Bank transfer receipt", 20, 29);
+    pdf.setDrawColor(214, 184, 90);
+    pdf.setLineWidth(0.7);
+    pdf.line(20, 34, 190, 34);
+
+    pdf.setFillColor(237, 248, 241);
+    pdf.setTextColor(32, 122, 72);
+    pdf.rect(20, 41, 170, 12, "F");
+    pdf.text(status, 105, 49, { align: "center" });
+
+    const rows: Array<[string, string]> = [
+      ["Reference", receiptReference(transaction)],
+      ["Date & time", formatDate(transaction.createdAt)],
+      ["Amount", receiptAmount(transaction)],
+      ["Sender", partyNames(transaction, "SENDER")],
+      ["Receiver", partyNames(transaction, "RECEIVER")],
+      ["Description", transaction.reason || transactionTypeLabel(transaction.type)],
+      ["Status", status],
+    ];
+
+    pdf.setTextColor(23, 38, 58);
+    pdf.setFontSize(10);
+    let y = 64;
+    for (const [label, value] of rows) {
+      pdf.setFont("courier", "bold");
+      pdf.text(label, 20, y);
+      pdf.setFont("courier", "normal");
+      const lines = pdf.splitTextToSize(value, 105) as string[];
+      pdf.text(lines, 85, y, { align: "left" });
+      const rowHeight = Math.max(8, lines.length * 5 + 3);
+      pdf.setDrawColor(237, 241, 245);
+      pdf.line(20, y + rowHeight - 2, 190, y + rowHeight - 2);
+      y += rowHeight;
+    }
+
+    pdf.save(`bank-transfer-${receiptReference(transaction).replace(/[^a-z0-9_-]/gi, "-")}.pdf`);
   }
 
   return (
@@ -255,7 +349,18 @@ export default function TransactionsPage() {
                     </small>
                   ))}
                 </div>
-                <time dateTime={transaction.createdAt}>{formatDate(transaction.createdAt)}</time>
+                <div className={styles.receiptActions}>
+                  <time dateTime={transaction.createdAt}>{formatDate(transaction.createdAt)}</time>
+                  <button className={styles.buttonSecondary} onClick={() => setSelectedReceipt(transaction)} type="button">
+                    View receipt
+                  </button>
+                  <button className={styles.buttonSecondary} onClick={() => void shareReceipt(transaction)} type="button">
+                    Share
+                  </button>
+                  <button className={styles.buttonSecondary} onClick={() => void downloadReceipt(transaction)} type="button">
+                    Download
+                  </button>
+                </div>
               </article>
             ))}
           </div>
@@ -264,6 +369,40 @@ export default function TransactionsPage() {
       <p className={styles.disclaimer}>
         Only the latest 100 matching ledger transactions are shown.
       </p>
+      {selectedReceipt && (
+        <DashboardModal onClose={() => setSelectedReceipt(null)} title="Bank transfer receipt">
+          <div className={styles.transferReceipt}>
+            <header className={styles.receiptHeader}>
+              <Image alt="" height={44} src="/images/surecrest-emblem.png" width={44} />
+              <div>
+                <strong>Surecrest Bank</strong>
+                <span>Bank transfer receipt</span>
+              </div>
+            </header>
+            <div className={styles.receiptStatus}>
+              {selectedReceipt.status === "SUCCESSFUL"
+                ? "Transaction successful"
+                : selectedReceipt.status === "FAILED"
+                  ? "Transaction failed"
+                  : "Transaction in-progress"}
+            </div>
+            <dl className={styles.receiptDetails}>
+              <div><dt>Reference</dt><dd>{receiptReference(selectedReceipt)}</dd></div>
+              <div><dt>Date &amp; time</dt><dd>{formatDate(selectedReceipt.createdAt)}</dd></div>
+              <div><dt>Amount</dt><dd>{receiptAmount(selectedReceipt)}</dd></div>
+              <div><dt>Sender</dt><dd>{partyNames(selectedReceipt, "SENDER")}</dd></div>
+              <div><dt>Receiver</dt><dd>{partyNames(selectedReceipt, "RECEIVER")}</dd></div>
+              <div><dt>Description</dt><dd>{selectedReceipt.reason || transactionTypeLabel(selectedReceipt.type)}</dd></div>
+              <div><dt>Status</dt><dd>{selectedReceipt.status === "SUCCESSFUL" ? "Successful" : selectedReceipt.status === "FAILED" ? "Failed" : "In-progress"}</dd></div>
+            </dl>
+            <div className={styles.modalActions}>
+              <button className={styles.buttonSecondary} onClick={() => void shareReceipt(selectedReceipt)} type="button">Share receipt</button>
+              <button className={styles.buttonSecondary} onClick={() => void downloadReceipt(selectedReceipt)} type="button">Download receipt</button>
+              <button className={styles.buttonPrimary} onClick={() => window.print()} type="button">Print receipt</button>
+            </div>
+          </div>
+        </DashboardModal>
+      )}
     </main>
   );
 }

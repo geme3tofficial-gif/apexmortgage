@@ -14,9 +14,6 @@ export default function BrandLoader() {
           width={52}
         />
       </span>
-      <span className="brand-loader-name">
-        Surecrest <strong>Bank</strong>
-      </span>
     </div>
   );
 }
