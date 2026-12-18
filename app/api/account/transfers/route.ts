@@ -19,6 +19,9 @@ import {
   moneyMovementSchemaNotReadyResponse,
 } from "@/lib/money-movements";
 import { prisma } from "@/lib/prisma";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isValidTransactionPin, verifyTransactionPin } from "@/lib/transaction-pin";
+import { createCustomerBalanceNotification } from "@/lib/customer-notifications";
 
 const maximumAmount = new Prisma.Decimal("99999999999999999.99");
 const uuidPattern =
@@ -58,6 +61,9 @@ export async function POST(request: Request) {
           ? ExternalTransferRail.SWIFT
           : null;
   const amount = parseAmount(body.amount);
+  const transactionPin = body.transactionPin;
+  const authenticatorCode =
+    typeof body.authenticatorCode === "string" ? body.authenticatorCode.trim() : "";
   const description =
     typeof body.description === "string" ? body.description.trim() : "";
 
@@ -81,7 +87,58 @@ export async function POST(request: Request) {
     );
   }
 
+  if (!isValidTransactionPin(transactionPin)) {
+    return Response.json(
+      { error: "Enter your transaction PIN." },
+      { status: 400 },
+    );
+  }
+  const security = await prisma.userSecurity.findUnique({
+    where: { userId: auth.userId },
+    select: { transactionPinHash: true },
+  });
+  if (!verifyTransactionPin(transactionPin, security?.transactionPinHash)) {
+    return Response.json(
+      { error: "The transaction PIN is incorrect or has not been set." },
+      { status: 401 },
+    );
+  }
+
   try {
+    const isExternal = typeof recipientId === "string" && requestedRail !== null;
+    if (isExternal) {
+      if (!/^\d{6}$/.test(authenticatorCode)) {
+        return Response.json(
+          { error: "Enter the six-digit authenticator code for this transfer." },
+          { status: 400 },
+        );
+      }
+      const supabase = await createSupabaseServerClient();
+      const { data: factors, error: factorsError } =
+        await supabase.auth.mfa.listFactors();
+      if (factorsError) {
+        return Response.json({ error: "Could not load authenticator factors." }, { status: 500 });
+      }
+      const factor = factors.totp.find((item) => item.status === "verified");
+      if (!factor) {
+        return Response.json(
+          { error: "A verified authenticator app is required for external transfers." },
+          { status: 400 },
+        );
+      }
+      const { error: verifyError } =
+        await supabase.auth.mfa.challengeAndVerify({
+          factorId: factor.id,
+          code: authenticatorCode,
+        });
+      if (verifyError) {
+        return Response.json(
+          { error: "The authenticator code is incorrect." },
+          { status: 401 },
+        );
+      }
+    }
+
     const result = await prisma.$transaction(async (transaction) => {
       const recipientPromise =
         typeof recipientId === "string"
@@ -144,7 +201,13 @@ export async function POST(request: Request) {
             transferAccess: true,
             transferSuspended: false,
           },
-          select: { id: true, balance: true, currency: true },
+          select: {
+            id: true,
+            balance: true,
+            currency: true,
+            spendingLimit: true,
+            spent: true,
+          },
         }),
         destinationPromise,
         recipientPromise,
@@ -263,6 +326,69 @@ export async function POST(request: Request) {
         return { error: "The recipient account balance limit would be exceeded." };
       }
 
+      if (
+        source.spendingLimit &&
+        source.spent.add(amount).gt(source.spendingLimit)
+      ) {
+        return {
+          error: "This transfer exceeds the spending limit set for the source account.",
+        };
+      }
+
+      const sourceBalance = source.balance.sub(amount);
+      const destinationBalance = internalDestination.balance.add(amount);
+      const sourceSpent = source.spent.add(amount);
+      const debit = await transaction.account.updateMany({
+        where: {
+          id: source.id,
+          balance: source.balance,
+          userId: auth.userId,
+        },
+        data: {
+          balance: sourceBalance,
+          spent: sourceSpent,
+          ...(source.spendingLimit
+            ? { percentUsage: sourceSpent.div(source.spendingLimit).times(100) }
+            : {}),
+        },
+      });
+      if (debit.count !== 1) {
+        return { error: "The sending account changed. Refresh and retry." };
+      }
+      const credit = await transaction.account.updateMany({
+        where: {
+          id: internalDestination.id,
+          balance: internalDestination.balance,
+        },
+        data: { balance: destinationBalance },
+      });
+      if (credit.count !== 1) {
+        return { error: "The recipient account changed. Refresh and retry." };
+      }
+
+      const ledgerTransaction = await transaction.ledgerTransaction.create({
+        data: {
+          id: randomUUID(),
+          type: LedgerTransactionType.INTERNAL_TRANSFER,
+          initiatedByUserId: auth.userId,
+          reason: description || "Internal wallet transfer",
+          entries: {
+            create: [
+              {
+                accountId: source.id,
+                direction: LedgerEntryDirection.DEBIT,
+                amount,
+              },
+              {
+                accountId: internalDestination.id,
+                direction: LedgerEntryDirection.CREDIT,
+                amount,
+              },
+            ],
+          },
+        },
+        select: { id: true },
+      });
       const movement = await transaction.moneyMovementRequest.create({
         data: {
           id: randomUUID(),
@@ -273,14 +399,40 @@ export async function POST(request: Request) {
           amount,
           currency: source.currency,
           reason: description || "Internal wallet transfer",
+          status: "APPROVED",
+          reviewedAt: new Date(),
+          ledgerTransactionId: ledgerTransaction.id,
         },
         select: { id: true, status: true, createdAt: true },
+      });
+      await createCustomerBalanceNotification(transaction, {
+        userId: auth.userId,
+        accountId: source.id,
+        ledgerTransactionId: ledgerTransaction.id,
+        accountNumberLastFour: "",
+        currency: source.currency,
+        direction: LedgerEntryDirection.DEBIT,
+        amount,
+        newBalance: sourceBalance,
+        reason: description || "Internal wallet transfer",
+      });
+      await createCustomerBalanceNotification(transaction, {
+        userId: internalDestination.userId,
+        accountId: internalDestination.id,
+        ledgerTransactionId: ledgerTransaction.id,
+        accountNumberLastFour: "",
+        currency: internalDestination.currency,
+        direction: LedgerEntryDirection.CREDIT,
+        amount,
+        newBalance: destinationBalance,
+        reason: description || "Internal wallet transfer",
       });
 
       return {
         requestId: movement.id,
         status: movement.status,
         createdAt: movement.createdAt.toISOString(),
+        peerToPeer: true,
       };
     });
 

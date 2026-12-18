@@ -48,7 +48,7 @@ export async function reviewMoneyMovement(
   transaction: PrismaNamespace.TransactionClient,
   movementId: string,
   adminUserId: string,
-  decision: "APPROVE" | "REJECT",
+  decision: "APPROVE" | "REJECT" | "SUSPEND",
   reviewReason: string,
 ) {
   const movement = await transaction.moneyMovementRequest.findUnique({
@@ -110,6 +110,40 @@ export async function reviewMoneyMovement(
   }
 
   const reviewedAt = new Date();
+  if (decision === "SUSPEND") {
+    if (movement.rail) {
+      if (!movement.ledgerTransactionId) {
+        throw new MoneyMovementReviewError(
+          "The reserved transfer ledger entry is missing.",
+          409,
+        );
+      }
+      await transaction.externalTransfer.updateMany({
+        where: {
+          ledgerTransactionId: movement.ledgerTransactionId,
+          status: ExternalTransferStatus.PENDING,
+        },
+        data: { status: ExternalTransferStatus.SUSPENDED },
+      });
+    }
+    const updated = await transaction.moneyMovementRequest.updateMany({
+      where: { id: movement.id, status: MoneyMovementStatus.PENDING },
+      data: {
+        status: MoneyMovementStatus.SUSPENDED,
+        reviewedByUserId: adminUserId,
+        reviewedAt,
+        reviewReason: reviewReason || null,
+      },
+    });
+    if (updated.count !== 1) {
+      throw new MoneyMovementReviewError(
+        "This request has already been reviewed.",
+        409,
+      );
+    }
+    return { requestId: movement.id, status: MoneyMovementStatus.SUSPENDED };
+  }
+
   if (decision === "REJECT") {
     if (movement.rail) {
       if (

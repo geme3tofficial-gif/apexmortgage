@@ -49,14 +49,17 @@ export async function POST(
       ? body.reviewReason.trim()
       : "";
   if (
-    (decision !== "APPROVE" && decision !== "REJECT") ||
+    (decision !== "APPROVE" &&
+      decision !== "REJECT" &&
+      decision !== "SUSPEND") ||
     reviewReason.length > 500 ||
-    (decision === "REJECT" && reviewReason.length < 8)
+    ((decision === "REJECT" || decision === "SUSPEND") &&
+      reviewReason.length < 8)
   ) {
     return Response.json(
       {
         error:
-          "Choose approve or reject. Rejections require a reason of 8 to 500 characters.",
+          "Choose approve, reject, or suspend. Reject and suspend require a reason of 8 to 500 characters.",
       },
       { status: 400 },
     );

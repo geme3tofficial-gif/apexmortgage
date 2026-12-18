@@ -216,6 +216,7 @@ export async function GET(request: Request) {
             isDemo,
           }) => ({
             id,
+            accountNumber,
             accountNumberLastFour: accountNumber.slice(-4),
             accountType,
             currency,
@@ -440,9 +441,20 @@ export async function GET(request: Request) {
     );
   } catch (error) {
     unstable_rethrow(error);
-    console.error("Could not load the account dashboard.", getErrorDetails(error));
+    const details = getErrorDetails(error);
+    console.error("Could not load the account dashboard.", details);
     return Response.json(
-      { error: "Could not load your account dashboard. Please retry." },
+      {
+        error: "Could not load your account dashboard. Please retry.",
+        ...(process.env.NODE_ENV !== "production"
+          ? {
+              detail:
+                error instanceof Error
+                  ? `${details.errorCode ? `${details.errorCode}: ` : ""}${error.message}`
+                  : "Unknown dashboard error.",
+            }
+          : {}),
+      },
       { status: 500, headers: { "Cache-Control": "no-store" } },
     );
   }

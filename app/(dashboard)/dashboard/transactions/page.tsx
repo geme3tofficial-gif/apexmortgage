@@ -189,14 +189,8 @@ export default function TransactionsPage() {
             {transactions.map((transaction) => (
               <article className={styles.dataRow} key={transaction.id}>
                 <div>
-                  <strong>{transaction.type.replaceAll("_", " ").toLowerCase()}</strong>
-                  <small>{transaction.reason}</small>
-                  {transaction.parties.map((party, index) => (
-                    <small key={`${transaction.id}-party-${index}`}>
-                      {party.role === "SENDER" ? "From" : "To"}: {party.name} ·{" "}
-                      {party.details}
-                    </small>
-                  ))}
+                  <strong>{transactionDescription(transaction)}</strong>
+                  <small>{transactionTypeLabel(transaction.type)}</small>
                   {transaction.branchName && <small>Branch: {transaction.branchName}</small>}
                   {transaction.externalTransfer && (
                     <small>
@@ -221,6 +215,32 @@ export default function TransactionsPage() {
                         ? "Failed"
                         : "Successful"}
                   </span>
+                </div>
+                <div>
+                  <small>
+                    <strong>Sender</strong>
+                    {transaction.parties
+                      .filter((party) => party.role === "SENDER")
+                      .map((party, index) => (
+                        <span key={`${transaction.id}-sender-${index}`}>
+                          {party.name} · {party.details}
+                        </span>
+                      ))}
+                    {transaction.parties.filter((party) => party.role === "SENDER").length === 0 && "—"}
+                  </small>
+                </div>
+                <div>
+                  <small>
+                    <strong>Receiver</strong>
+                    {transaction.parties
+                      .filter((party) => party.role === "RECEIVER")
+                      .map((party, index) => (
+                        <span key={`${transaction.id}-receiver-${index}`}>
+                          {party.name} · {party.details}
+                        </span>
+                      ))}
+                    {transaction.parties.filter((party) => party.role === "RECEIVER").length === 0 && "—"}
+                  </small>
                 </div>
                 <div>
                   {transaction.entries.map((entry, index) => (
@@ -253,4 +273,24 @@ function formatDate(value: string) {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
+}
+
+function transactionTypeLabel(type: string) {
+  if (type === "ADMIN_ADJUSTMENT") return "Bank transfer";
+  if (type === "COUNTER_DEPOSIT") return "Bank deposit";
+  if (type === "COUNTER_WITHDRAWAL") return "Bank withdrawal";
+  if (type === "INTERNAL_TRANSFER") return "Bank transfer";
+  if (type === "EXTERNAL_TRANSFER_PENDING") return "Bank transfer";
+  return type.replaceAll("_", " ").toLowerCase();
+}
+
+function transactionDescription(transaction: { type: string; reason: string }) {
+  if (
+    transaction.type === "ADMIN_ADJUSTMENT" ||
+    transaction.type === "COUNTER_DEPOSIT" ||
+    transaction.type === "COUNTER_WITHDRAWAL"
+  ) {
+    return transactionTypeLabel(transaction.type);
+  }
+  return transaction.reason || transactionTypeLabel(transaction.type);
 }

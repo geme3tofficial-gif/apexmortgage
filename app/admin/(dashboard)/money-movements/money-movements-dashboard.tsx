@@ -143,11 +143,11 @@ export default function MoneyMovementsDashboard() {
     };
   }, [load]);
 
-  async function reviewRequest(requestId: string, decision: "APPROVE" | "REJECT") {
+  async function reviewRequest(requestId: string, decision: "APPROVE" | "REJECT" | "SUSPEND") {
     const reviewReason = reviewNotes[requestId]?.trim() ?? "";
     const movement = requests.find((request) => request.id === requestId);
     if (
-      (decision === "REJECT" || movement?.rail) &&
+      (decision === "REJECT" || decision === "SUSPEND" || movement?.rail) &&
       reviewReason.length < 8
     ) {
       setError(
@@ -167,10 +167,23 @@ export default function MoneyMovementsDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ decision, reviewReason }),
       });
-      const result = (await response.json()) as {
-        error?: string;
-        externalTransferStatus?: string;
-      };
+      const responseText = await response.text();
+      let result: { error?: string; externalTransferStatus?: string } = {};
+      if (responseText) {
+        try {
+          result = JSON.parse(responseText) as typeof result;
+        } catch {
+          throw new Error(
+            response.status
+              ? `The review request failed (HTTP ${response.status}) and returned no valid response.`
+              : "The review request returned no valid response.",
+          );
+        }
+      } else {
+        throw new Error(
+          `The review request failed (HTTP ${response.status}) with an empty response.`,
+        );
+      }
       if (!response.ok) {
         throw new Error(result.error ?? "Could not review this request.");
       }
@@ -429,6 +442,16 @@ export default function MoneyMovementsDashboard() {
                   >
                     Reject
                   </button>
+                 {movement.rail && (
+                   <button
+                     className={styles.secondaryButton}
+                     disabled={busyId === movement.id}
+                     onClick={() => void reviewRequest(movement.id, "SUSPEND")}
+                     type="button"
+                   >
+                     Suspend
+                   </button>
+                 )}
                 </div>
               </article>
             ))}

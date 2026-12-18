@@ -29,7 +29,8 @@ type RegistrationField =
   | "securityQuestion1"
   | "securityAnswer1"
   | "securityQuestion2"
-  | "securityAnswer2";
+  | "securityAnswer2"
+  | "transactionPin";
 
 type RegistrationDetails = Record<RegistrationField, string>;
 
@@ -77,6 +78,7 @@ const emptyRegistrationDetails: RegistrationDetails = {
   securityAnswer1: "",
   securityQuestion2: "",
   securityAnswer2: "",
+  transactionPin: "",
 };
 
 // Extend these lists as needed.
@@ -165,6 +167,7 @@ export default function AuthForm({
   );
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
+  const [transactionPinConfirmation, setTransactionPinConfirmation] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [profileImage, setProfileImage] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -221,6 +224,14 @@ export default function AuthForm({
     if (mode === "register") {
       if (password !== passwordConfirmation) {
         setMessage("The passwords do not match. Please try again.");
+        return;
+      }
+      if (registrationDetails.transactionPin !== transactionPinConfirmation) {
+        setMessage("The transaction PINs do not match. Please try again.");
+        return;
+      }
+      if (!/^\d{4,8}$/.test(registrationDetails.transactionPin)) {
+        setMessage("Enter a numeric transaction PIN of 4 to 8 digits.");
         return;
       }
     }
@@ -294,6 +305,7 @@ export default function AuthForm({
           requestBody.set(field, value);
         });
         requestBody.set("password", password);
+        requestBody.set("transactionPinConfirmation", transactionPinConfirmation);
         requestBody.set("acceptTerms", String(acceptTerms));
         if (profileImage) requestBody.set("profileImage", profileImage);
 
@@ -791,6 +803,43 @@ export default function AuthForm({
                       required
                       type={isPasswordVisible ? "text" : "password"}
                       value={passwordConfirmation}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="register-transaction-pin">Create transaction PIN</label>
+                    <input
+                      autoComplete="off"
+                      id="register-transaction-pin"
+                      inputMode="numeric"
+                      maxLength={8}
+                      minLength={4}
+                      name="transactionPin"
+                      onChange={(e) =>
+                        updateRegistrationField("transactionPin", e.target.value)
+                      }
+                      pattern="[0-9]{4,8}"
+                      placeholder="4 to 8 digits"
+                      required
+                      type="password"
+                      value={details.transactionPin}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="register-transaction-pin-confirmation">
+                      Confirm transaction PIN
+                    </label>
+                    <input
+                      autoComplete="off"
+                      id="register-transaction-pin-confirmation"
+                      inputMode="numeric"
+                      maxLength={8}
+                      minLength={4}
+                      onChange={(e) => setTransactionPinConfirmation(e.target.value)}
+                      pattern="[0-9]{4,8}"
+                      placeholder="Re-enter your PIN"
+                      required
+                      type="password"
+                      value={transactionPinConfirmation}
                     />
                   </div>
                 </div>

@@ -9,6 +9,7 @@ import { isSameOriginRequest } from "@/lib/admin/auth";
 import { prisma } from "@/lib/prisma";
 import { getProfileImageFormat } from "@/lib/profile-image";
 import { hashSecurityAnswer } from "@/lib/security/security-questions";
+import { hashTransactionPin, isValidTransactionPin } from "@/lib/transaction-pin";
 import {
   deleteProfileImage,
   getProfileImageErrorDetails,
@@ -16,6 +17,7 @@ import {
 } from "@/lib/storage/profile-images";
 import { getEmailConfirmationRedirectUrl } from "@/lib/supabase/site-url";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { sendRegistrationDetails } from "@/lib/email/registration-details";
 
 const accountTypes: Record<string, AccountType> = {
   checking: AccountType.CHECKING,
@@ -25,6 +27,10 @@ const accountTypes: Record<string, AccountType> = {
 
 function createAccountNumber(): string {
   return String(randomInt(1_000_000_000, 10_000_000_000));
+}
+
+function createLoginId(): string {
+  return String(randomInt(0, 10_000_000_000)).padStart(10, "0");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -192,6 +198,8 @@ export async function POST(request: Request) {
       "securityAnswer1",
       "securityQuestion2",
       "securityAnswer2",
+      "transactionPin",
+      "transactionPinConfirmation",
     ]) {
       const value = formData.get(field);
       if (typeof value === "string") formBody[field] = value;
@@ -251,6 +259,8 @@ export async function POST(request: Request) {
   const securityAnswer1 = stringField(body, "securityAnswer1", 200);
   const securityQuestion2 = stringField(body, "securityQuestion2", 160);
   const securityAnswer2 = stringField(body, "securityAnswer2", 200);
+  const transactionPin = body.transactionPin;
+  const transactionPinConfirmation = body.transactionPinConfirmation;
 
   if (
     !emailValue ||
@@ -281,6 +291,8 @@ export async function POST(request: Request) {
     !securityAnswer2 ||
     securityAnswer2.length < 3 ||
     securityQuestion1.toLowerCase() === securityQuestion2.toLowerCase() ||
+    !isValidTransactionPin(transactionPin) ||
+    transactionPin !== transactionPinConfirmation ||
     body.acceptTerms !== true
   ) {
     return Response.json(
@@ -298,11 +310,16 @@ export async function POST(request: Request) {
     );
   }
 
-  const [securityAnswerHash1, securityAnswerHash2] = await Promise.all([
+  const [securityAnswerHash1, securityAnswerHash2, transactionPinHash] = await Promise.all([
     hashSecurityAnswer(securityAnswer1),
     hashSecurityAnswer(securityAnswer2),
+    Promise.resolve(hashTransactionPin(transactionPin)),
   ]);
   const email = emailValue.toLowerCase();
+  let loginId = createLoginId();
+  while (await prisma.user.findUnique({ where: { loginId } })) {
+    loginId = createLoginId();
+  }
   let supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
   try {
@@ -328,6 +345,7 @@ export async function POST(request: Request) {
       password,
       options: {
         emailRedirectTo: getEmailConfirmationRedirectUrl(request),
+        data: { login_id: loginId },
       },
     });
   } catch (error) {
@@ -383,13 +401,12 @@ export async function POST(request: Request) {
   const registeredUser = data.user;
   const isDemo = process.env.NODE_ENV !== "production";
 
-  let loginId: string;
-
   try {
     const profile = await prisma.$transaction(async (transaction) => {
       const createdProfile = await transaction.user.create({
         data: {
           id: registeredUser.id,
+          loginId,
           firstName,
           lastName,
           countryCode,
@@ -428,6 +445,7 @@ export async function POST(request: Request) {
           securityAnswerHash1,
           securityQuestion2,
           securityAnswerHash2,
+          transactionPinHash,
         },
       });
 
@@ -459,6 +477,12 @@ export async function POST(request: Request) {
       { status: 500 },
     );
   }
+
+  await sendRegistrationDetails({
+    email,
+    loginId,
+    userId: registeredUser.id,
+  });
 
   let profileImageWarning: string | undefined;
 

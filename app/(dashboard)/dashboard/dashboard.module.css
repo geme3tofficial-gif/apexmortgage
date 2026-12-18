@@ -1096,7 +1096,12 @@
   display: grid;
   font-size: 12px;
   gap: 14px;
-  grid-template-columns: minmax(120px, 1fr) minmax(140px, 1.3fr) auto;
+  grid-template-columns:
+    minmax(150px, 1fr)
+    minmax(140px, 1fr)
+    minmax(140px, 1fr)
+    minmax(140px, 1.2fr)
+    auto;
   padding: 14px 0;
 }
 
@@ -2497,8 +2502,9 @@
 }
 
 .overviewCardNumber {
-  font-size: clamp(12px, 1.4vw, 15px);
-  letter-spacing: 1.15px;
+  font-size: clamp(11px, 1.25vw, 14px);
+  letter-spacing: 0.55px;
+  overflow-wrap: anywhere;
   white-space: nowrap;
 }
 

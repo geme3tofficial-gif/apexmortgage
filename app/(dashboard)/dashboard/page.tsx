@@ -32,6 +32,7 @@ type DashboardData = {
   transferRequestsEnabled: boolean;
   accounts: Array<{
     id: string;
+    accountNumber: string;
     accountNumberLastFour: string;
     accountType: string;
     currency: string;
@@ -103,14 +104,14 @@ export default function CustomerDashboardPage() {
     }
     if (!response.ok) {
       const result = (await response.json().catch(() => null)) as
-        | { code?: string; error?: string }
+        | { code?: string; error?: string; detail?: string }
         | null;
       if (result?.code === "PROFILE_NOT_FOUND") {
         router.replace("/login?confirmation=profile_missing");
         return;
       }
       throw new Error(
-        result?.error ??
+        (result?.detail ? `${result.error ?? "Could not load your account dashboard."} ${result.detail}` : result?.error) ??
           `Could not load your account dashboard (HTTP ${response.status}).`,
       );
     }
@@ -418,7 +419,7 @@ export default function CustomerDashboardPage() {
                 </div>
               </div>
               <span className={styles.overviewCardNumber}>
-                •••• &nbsp; •••• &nbsp; •••• &nbsp; {primaryAccount.accountNumberLastFour}
+                {primaryAccount.accountNumber}
               </span>
               <div className={styles.overviewCardBalance}>
                 <span>Available balance</span>
@@ -435,7 +436,13 @@ export default function CustomerDashboardPage() {
               <strong>
                 {totalAccountBalance === null
                   ? "Rates unavailable"
-                  : formatMoney(totalAccountBalance, assetCurrency)}
+                  : (
+                    <CountUpBalance
+                      key={`${assetCurrency}-${totalAccountBalance}`}
+                      currency={assetCurrency}
+                      value={totalAccountBalance}
+                    />
+                  )}
               </strong>
               <small>
                 All accounts converted to {assetCurrency} at reference rates
@@ -548,7 +555,8 @@ export default function CustomerDashboardPage() {
                 <tr>
                   <th scope="col">Description</th>
                   <th scope="col">Amount</th>
-                  <th scope="col">Sender / receiver</th>
+                  <th scope="col">Sender</th>
+                  <th scope="col">Receiver</th>
                   <th scope="col">Reference</th>
                   <th scope="col">Status</th>
                   <th scope="col">Date &amp; time</th>
@@ -559,8 +567,8 @@ export default function CustomerDashboardPage() {
                   return (
                     <tr key={transaction.id}>
                       <td>
-                        <strong>{transaction.reason || transaction.type.replaceAll("_", " ").toLowerCase()}</strong>
-                        <small>{transaction.type.replaceAll("_", " ").toLowerCase()}</small>
+                        <strong>{transactionDescription(transaction)}</strong>
+                        <small>{transactionTypeLabel(transaction.type)}</small>
                       </td>
                       <td>
                         {transaction.entries.length === 0
@@ -575,16 +583,20 @@ export default function CustomerDashboardPage() {
                               </small>
                             ))}
                       </td>
-                      <td>
-                        {transaction.parties.length === 0
-                          ? "—"
-                          : transaction.parties.map((party, index) => (
-                              <small key={`${transaction.id}-party-${index}`}>
-                                <strong>{party.role === "SENDER" ? "From" : "To"}:</strong>{" "}
-                                {party.name} · {party.details}
-                              </small>
-                            ))}
-                      </td>
+                      {(["SENDER", "RECEIVER"] as const).map((role) => {
+                        const parties = transaction.parties.filter((party) => party.role === role);
+                        return (
+                          <td key={role}>
+                            {parties.length === 0
+                              ? "—"
+                              : parties.map((party, index) => (
+                                  <small key={`${transaction.id}-${role}-${index}`}>
+                                    {party.name} · {party.details}
+                                  </small>
+                                ))}
+                          </td>
+                        );
+                      })}
                       <td>{transaction.id.slice(0, 8).toUpperCase()}</td>
                       <td>
                         <span
@@ -675,6 +687,64 @@ function openDashboardModal(kind: "transfer" | "support") {
 
 function formatMoney(value: number, currency: string) {
   return formatCurrencyAmount(value, currency);
+}
+
+function transactionTypeLabel(type: string) {
+  if (type === "ADMIN_ADJUSTMENT") return "Bank transfer";
+  if (type === "COUNTER_DEPOSIT") return "Bank deposit";
+  if (type === "COUNTER_WITHDRAWAL") return "Bank withdrawal";
+  if (type === "INTERNAL_TRANSFER") return "Bank transfer";
+  if (type === "EXTERNAL_TRANSFER_PENDING") return "Bank transfer";
+  return type.replaceAll("_", " ").toLowerCase();
+}
+
+function transactionDescription(transaction: { type: string; reason: string }) {
+  if (
+    transaction.type === "ADMIN_ADJUSTMENT" ||
+    transaction.type === "COUNTER_DEPOSIT" ||
+    transaction.type === "COUNTER_WITHDRAWAL"
+  ) {
+    return transactionTypeLabel(transaction.type);
+  }
+  return transaction.reason || transactionTypeLabel(transaction.type);
+}
+
+function CountUpBalance({
+  currency,
+  value,
+}: {
+  currency: string;
+  value: number;
+}) {
+  const [displayedValue, setDisplayedValue] = useState(0);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setDisplayedValue(value);
+      return;
+    }
+
+    let frame = 0;
+    const duration = 900;
+    const startedAt = performance.now();
+
+    setDisplayedValue(0);
+    const animate = (now: number) => {
+      const progress = Math.min((now - startedAt) / duration, 1);
+      const easedProgress = 1 - Math.pow(1 - progress, 3);
+      setDisplayedValue(value * easedProgress);
+      if (progress < 1) frame = requestAnimationFrame(animate);
+    };
+
+    frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, [currency, value]);
+
+  return (
+    <span aria-label={formatMoney(value, currency)}>
+      {formatMoney(displayedValue, currency)}
+    </span>
+  );
 }
 
 function formatDate(value: string) {

@@ -109,6 +109,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const router = useRouter();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [baseCurrency, setBaseCurrency] = useState<(typeof supportedCurrencies)[number]>("USD");
+  const [currencySelectorReady, setCurrencySelectorReady] = useState(false);
   const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [recipientsLoading, setRecipientsLoading] = useState(false);
@@ -137,6 +138,10 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const mobileNavOpen = mobileNavPath === pathname;
   const rewardPoints =
     summary?.accounts.reduce((total, account) => total + Number(account.rewardPoints), 0) ?? 0;
+
+  useEffect(() => {
+    setCurrencySelectorReady(true);
+  }, []);
 
   useEffect(() => {
     const updateBaseCurrencyFromAccount = (event: Event) => {
@@ -541,6 +546,8 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           }),
       amount: formData.get("amount"),
       description: formData.get("description"),
+      transactionPin: formData.get("transactionPin"),
+      authenticatorCode: formData.get("authenticatorCode"),
     };
 
     setBusy(true);
@@ -556,6 +563,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
         error?: string;
         code?: string;
         external?: boolean;
+        peerToPeer?: boolean;
       };
       if (!response.ok) {
         if (result.code === "TRANSFER_SUSPENDED") {
@@ -571,7 +579,9 @@ export default function DashboardShell({ children }: { children: React.ReactNode
         kind: "success",
         message: result.external
           ? "External transfer request submitted and funds reserved. An administrator will complete it outside this app."
-          : "Transfer request submitted. Balances update after administrator approval.",
+          : result.peerToPeer
+            ? "Peer-to-peer transfer completed."
+            : "Transfer request submitted. Balances update after administrator approval.",
       });
       window.dispatchEvent(new Event("dashboard:refresh"));
     } catch (actionError) {
@@ -756,10 +766,10 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           <div className={styles.topbarActions}>
             <label className={styles.baseCurrencySelector}>
               <span aria-hidden="true" className={styles.currencySymbolIcon}>
-                {getCurrencySymbol(baseCurrency)}
+                {currencySelectorReady ? getCurrencySymbol(baseCurrency) : "$"}
               </span>
               <span aria-hidden="true" className={styles.currencyCode}>
-                {baseCurrency}
+                {currencySelectorReady ? baseCurrency : "USD"}
               </span>
               <span className={styles.srOnly}>Total asset currency</span>
               <select
@@ -770,7 +780,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                     chooseBaseCurrency(event.target.value);
                   }
                 }}
-                value={baseCurrency}
+                value={currencySelectorReady ? baseCurrency : "USD"}
               >
                 {supportedCurrencies.map((currency) => (
                   <option key={currency} value={currency}>{currency}</option>
@@ -943,7 +953,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
               <p className={styles.demoNotice}>
                 {transferMode !== "DEFAULT" || selectedRecipientForUi?.rail
                   ? "External bank requests reserve funds and require administrator review. Payment is completed outside this app; confirmation records the bank reference."
-                  : "Wallet transfers are reviewed by an administrator. Balances update only after approval."}
+                  : "Surecrest peer-to-peer transfers are completed immediately and do not require administrator approval."}
               </p>
               <>
                   <div
@@ -1251,6 +1261,34 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                     <span>Transaction description</span>
                     <input maxLength={255} name="description" placeholder="Optional" />
                   </label>
+                  <label className={styles.field}>
+                    <span>Transaction PIN</span>
+                    <input
+                      autoComplete="off"
+                      inputMode="numeric"
+                      maxLength={8}
+                      minLength={4}
+                      name="transactionPin"
+                      pattern="[0-9]{4,8}"
+                      required
+                      type="password"
+                    />
+                  </label>
+                  {(transferMode !== "DEFAULT" || selectedRecipientForUi?.rail) && (
+                    <label className={styles.field}>
+                      <span>Authenticator app code</span>
+                      <input
+                        autoComplete="one-time-code"
+                        inputMode="numeric"
+                        maxLength={6}
+                        minLength={6}
+                        name="authenticatorCode"
+                        pattern="[0-9]{6}"
+                        required
+                        type="text"
+                      />
+                    </label>
+                  )}
                   {!recipientsLoading && !modalError && !hasTransferDestination && (
                     <p className={styles.inlineNotice}>
                       {transferMode === "DEFAULT"
@@ -1312,11 +1350,13 @@ function getTransferUnavailableReason(account: Account) {
 }
 
 function getCurrencySymbol(currency: string) {
-  return new Intl.NumberFormat("en", {
-    currency,
-    maximumFractionDigits: 0,
-    style: "currency",
-  })
-    .formatToParts(0)
-    .find((part) => part.type === "currency")?.value ?? currency;
+  const symbols: Record<string, string> = {
+    USD: "$",
+    EUR: "€",
+    GBP: "£",
+    CAD: "C$",
+    JPY: "¥",
+    CNY: "¥",
+  };
+  return symbols[currency] ?? currency;
 }
