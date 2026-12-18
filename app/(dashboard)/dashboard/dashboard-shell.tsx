@@ -20,6 +20,7 @@ import DashboardModal from "./dashboard-modal";
 import DashboardIcon, { type DashboardIconName } from "./dashboard-icon";
 import { ListingSkeleton } from "./dashboard-skeleton";
 import SupportPanel from "./support-panel";
+import PinCodeModal from "./pin-code-modal";
 import styles from "./dashboard.module.css";
 
 type Account = {
@@ -134,6 +135,20 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [transferSuspensionNotice, setTransferSuspensionNotice] = useState(false);
   const [modalError, setModalError] = useState("");
+  const [transactionPinModalOpen, setTransactionPinModalOpen] = useState(false);
+  const [transactionPinModalError, setTransactionPinModalError] = useState("");
+  const [pendingTransferBody, setPendingTransferBody] = useState<Record<string, unknown> | null>(null);
+  const [transferReceipt, setTransferReceipt] = useState<{
+    reference: string;
+    amount: string;
+    currency: string;
+    description: string;
+    senderName: string;
+    senderAccount: string;
+    receiverName: string;
+    receiverAccount: string;
+    createdAt: string;
+  } | null>(null);
   const menuOpen = profileMenuPath === pathname;
   const mobileNavOpen = mobileNavPath === pathname;
   const rewardPoints =
@@ -536,7 +551,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       destinationKind === "recipient"
         ? recipients.find((recipient) => recipient.id === destinationId)
         : null;
-    const body = {
+    const body: Record<string, unknown> = {
       sourceAccountId: formData.get("sourceAccountId"),
       ...(destinationKind === "account"
         ? { destinationAccountId: destinationId }
@@ -546,10 +561,15 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           }),
       amount: formData.get("amount"),
       description: formData.get("description"),
-      transactionPin: formData.get("transactionPin"),
       authenticatorCode: formData.get("authenticatorCode"),
     };
+    setPendingTransferBody(body);
+    setTransactionPinModalOpen(true);
+  }
 
+  async function submitTransferWithPin(pin: string) {
+    if (!pendingTransferBody) return;
+    setTransactionPinModalError("");
     setBusy(true);
     setModalError("");
 
@@ -557,13 +577,15 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       const response = await fetch("/api/account/transfers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...pendingTransferBody, transactionPin: pin }),
       });
       const result = (await response.json()) as {
         error?: string;
         code?: string;
         external?: boolean;
         peerToPeer?: boolean;
+        requestId?: string;
+        remainingAttempts?: number;
       };
       if (!response.ok) {
         if (result.code === "TRANSFER_SUSPENDED") {
@@ -571,25 +593,62 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           setTransferSuspensionNotice(true);
           return;
         }
-        throw new Error(result.error ?? "Could not submit the transfer request.");
+        const attempts =
+          typeof result.remainingAttempts === "number"
+            ? ` ${result.remainingAttempts} attempt${result.remainingAttempts === 1 ? "" : "s"} remaining.`
+            : "";
+        throw new Error(
+          response.status === 423
+            ? result.error ?? "Invalid transaction PIN. Account locked."
+            : `${result.error ?? "Invalid transaction PIN"}${attempts}`,
+        );
       }
 
       setModal(null);
-      setToast({
-        kind: "success",
-        message: result.external
-          ? "External transfer request submitted and funds reserved. An administrator will complete it outside this app."
-          : result.peerToPeer
-            ? "Peer-to-peer transfer completed."
+      setTransactionPinModalOpen(false);
+      setPendingTransferBody(null);
+      if (result.peerToPeer) {
+        const sourceId = String(pendingTransferBody.sourceAccountId ?? "");
+        const sourceAccount = summary?.accounts.find((account) => account.id === sourceId);
+        const destinationId = String(pendingTransferBody.destinationAccountId ?? "");
+        const recipientId = String(pendingTransferBody.recipientId ?? "");
+        const destinationAccount = summary?.accounts.find((account) => account.id === destinationId);
+        const recipient = recipients.find((item) => item.id === recipientId);
+        setTransferReceipt({
+          reference: result.requestId ?? "",
+          amount: String(pendingTransferBody.amount ?? ""),
+          currency: sourceAccount?.currency ?? "",
+          description: String(pendingTransferBody.description ?? "") || "Peer-to-peer transfer",
+          senderName: `${summary?.user.firstName ?? ""} ${summary?.user.lastName ?? ""}`.trim(),
+          senderAccount: sourceAccount ? `•••• ${sourceAccount.accountNumberLastFour}` : "",
+          receiverName:
+            destinationAccount
+              ? `${summary?.user.firstName ?? ""} ${summary?.user.lastName ?? ""}`.trim()
+              : recipient?.accountHolderName ?? "",
+          receiverAccount:
+            destinationAccount
+              ? `•••• ${destinationAccount.accountNumberLastFour}`
+              : recipient
+                ? `•••• ${recipient.accountNumberLastFour}`
+                : "",
+          createdAt: new Date().toISOString(),
+        });
+      } else {
+        setToast({
+          kind: "success",
+          message: result.external
+            ? "External transfer request submitted and funds reserved. An administrator will complete it outside this app."
             : "Transfer request submitted. Balances update after administrator approval.",
-      });
+        });
+      }
       window.dispatchEvent(new Event("dashboard:refresh"));
     } catch (actionError) {
-      setModalError(
+      setTransactionPinModalError(
         actionError instanceof Error
           ? actionError.message
-          : "Could not submit the transfer request.",
+          : "Invalid transaction PIN",
       );
+      setModalError("");
     } finally {
       setBusy(false);
     }
@@ -783,7 +842,9 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                 value={currencySelectorReady ? baseCurrency : "USD"}
               >
                 {supportedCurrencies.map((currency) => (
-                  <option key={currency} value={currency}>{currency}</option>
+                  <option key={currency} value={currency}>
+                    {getCurrencySymbol(currency)} · {currency}
+                  </option>
                 ))}
               </select>
               <svg
@@ -950,11 +1011,11 @@ export default function DashboardShell({ children }: { children: React.ReactNode
             <SupportPanel />
           ) : (
             <form className={styles.modalForm} onSubmit={(event) => void submitTransferRequest(event)}>
-              <p className={styles.demoNotice}>
-                {transferMode !== "DEFAULT" || selectedRecipientForUi?.rail
-                  ? "External bank requests reserve funds and require administrator review. Payment is completed outside this app; confirmation records the bank reference."
-                  : "Surecrest peer-to-peer transfers are completed immediately and do not require administrator approval."}
-              </p>
+              {(transferMode !== "DEFAULT" || selectedRecipientForUi?.rail) && (
+                <p className={styles.demoNotice}>
+                  External bank requests reserve funds and require administrator review. Payment is completed outside this app; confirmation records the bank reference.
+                </p>
+              )}
               <>
                   <div
                     aria-label="Transfer type"
@@ -1032,7 +1093,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                           required
                           value={destinationValue}
                         >
-                          <option value="">Select an eligible account</option>
+                          <option value="">Choose beneficiaries</option>
                           {modeDestinationAccounts.length > 0 && (
                             <optgroup label="Your accounts">
                               {modeDestinationAccounts.map((account) => (
@@ -1261,19 +1322,6 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                     <span>Transaction description</span>
                     <input maxLength={255} name="description" placeholder="Optional" />
                   </label>
-                  <label className={styles.field}>
-                    <span>Transaction PIN</span>
-                    <input
-                      autoComplete="off"
-                      inputMode="numeric"
-                      maxLength={8}
-                      minLength={4}
-                      name="transactionPin"
-                      pattern="[0-9]{4,8}"
-                      required
-                      type="password"
-                    />
-                  </label>
                   {(transferMode !== "DEFAULT" || selectedRecipientForUi?.rail) && (
                     <label className={styles.field}>
                       <span>Authenticator app code</span>
@@ -1336,8 +1384,111 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           )}
         </DashboardModal>
       )}
+      {transactionPinModalOpen && (
+        <PinCodeModal
+          busy={busy}
+          description="Enter your four-digit transaction PIN."
+          fields={[{ key: "pin", label: "Transaction PIN", kind: "pin" }]}
+          onClose={() => {
+            setTransactionPinModalOpen(false);
+            setPendingTransferBody(null);
+            setTransactionPinModalError("");
+          }}
+          onSubmit={(values) => submitTransferWithPin(values.pin)}
+          title="Authorize transaction"
+          toast={transactionPinModalError}
+        />
+      )}
+      {transferReceipt && (
+        <DashboardModal
+          onClose={() => setTransferReceipt(null)}
+          title="Transaction successful"
+        >
+          <div className={styles.transferReceipt}>
+            <div className={styles.receiptWatermark} aria-hidden="true">
+              SURECREST
+            </div>
+            <header className={styles.receiptHeader}>
+              <Image
+                alt=""
+                height={44}
+                src="/images/surecrest-emblem.png"
+                width={44}
+              />
+              <div>
+                <strong>Surecrest Bank</strong>
+                <span>Peer-to-peer transfer receipt</span>
+              </div>
+            </header>
+            <div className={styles.receiptStatus}>Transaction successful</div>
+            <dl className={styles.receiptDetails}>
+              <div><dt>Reference</dt><dd>{transferReceipt.reference || "Pending"}</dd></div>
+              <div><dt>Date & time</dt><dd>{new Date(transferReceipt.createdAt).toLocaleString("en-US")}</dd></div>
+              <div><dt>Amount</dt><dd>{formatReceiptAmount(transferReceipt.amount, transferReceipt.currency)}</dd></div>
+              <div><dt>Sender</dt><dd>{transferReceipt.senderName}<small>{transferReceipt.senderAccount}</small></dd></div>
+              <div><dt>Receiver</dt><dd>{transferReceipt.receiverName}<small>{transferReceipt.receiverAccount}</small></dd></div>
+              <div><dt>Description</dt><dd>{transferReceipt.description}</dd></div>
+              <div><dt>Status</dt><dd>Successful</dd></div>
+            </dl>
+            <div className={styles.modalActions}>
+              <button
+                className={styles.buttonSecondary}
+                onClick={() => void shareTransferReceipt(transferReceipt)}
+                type="button"
+              >
+                Share receipt
+              </button>
+              <button
+                className={styles.buttonPrimary}
+                onClick={() => window.print()}
+                type="button"
+              >
+                Print receipt
+              </button>
+            </div>
+          </div>
+        </DashboardModal>
+      )}
     </div>
   );
+}
+
+function formatReceiptAmount(amount: string, currency: string) {
+  const numericAmount = Number(amount);
+  if (!Number.isFinite(numericAmount)) return `${currency} ${amount}`;
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: currency || "USD",
+  }).format(numericAmount);
+}
+
+async function shareTransferReceipt(receipt: {
+  reference: string;
+  amount: string;
+  currency: string;
+  description: string;
+  senderName: string;
+  senderAccount: string;
+  receiverName: string;
+  receiverAccount: string;
+  createdAt: string;
+}) {
+  const text = [
+    "Surecrest Bank — Peer-to-peer transfer receipt",
+    `Status: Successful`,
+    `Reference: ${receipt.reference}`,
+    `Amount: ${formatReceiptAmount(receipt.amount, receipt.currency)}`,
+    `Sender: ${receipt.senderName} ${receipt.senderAccount}`,
+    `Receiver: ${receipt.receiverName} ${receipt.receiverAccount}`,
+    `Description: ${receipt.description}`,
+    `Date: ${new Date(receipt.createdAt).toLocaleString("en-US")}`,
+  ].join("\n");
+
+  if (navigator.share) {
+    await navigator.share({ title: "Surecrest transfer receipt", text });
+    return;
+  }
+  await navigator.clipboard.writeText(text);
 }
 
 function getTransferUnavailableReason(account: Account) {

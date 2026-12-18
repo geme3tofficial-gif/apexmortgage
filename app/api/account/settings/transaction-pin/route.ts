@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     (typeof currentPin !== "string" && currentPin !== undefined)
   ) {
     return Response.json(
-      { error: "Enter matching numeric PINs of 4 to 8 digits." },
+      { error: "Enter matching four-digit transaction PINs." },
       { status: 400 },
     );
   }

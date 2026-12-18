@@ -92,6 +92,7 @@ export async function POST(
       where: { userId },
       data: {
         failedLoginCount: 0,
+        transactionPinFailedAttempts: 0,
         lockedAt: null,
         lockReason: null,
       },

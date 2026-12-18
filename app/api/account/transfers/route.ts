@@ -95,13 +95,60 @@ export async function POST(request: Request) {
   }
   const security = await prisma.userSecurity.findUnique({
     where: { userId: auth.userId },
-    select: { transactionPinHash: true },
+    select: {
+      transactionPinHash: true,
+      transactionPinFailedAttempts: true,
+      lockedAt: true,
+    },
   });
-  if (!verifyTransactionPin(transactionPin, security?.transactionPinHash)) {
+  if (security?.lockedAt) {
     return Response.json(
-      { error: "The transaction PIN is incorrect or has not been set." },
+      { error: "Invalid transaction PIN. This account is locked; contact an administrator." },
+      { status: 423 },
+    );
+  }
+  if (!verifyTransactionPin(transactionPin, security?.transactionPinHash)) {
+    const failedAttempts = (security?.transactionPinFailedAttempts ?? 0) + 1;
+    if (failedAttempts >= 3) {
+      await prisma.userSecurity.upsert({
+        where: { userId: auth.userId },
+        create: {
+          userId: auth.userId,
+          transactionPinFailedAttempts: 3,
+          lockedAt: new Date(),
+          lockReason: "TRANSACTION_PIN_ATTEMPTS",
+        },
+        update: {
+          transactionPinFailedAttempts: 3,
+          lockedAt: new Date(),
+          lockReason: "TRANSACTION_PIN_ATTEMPTS",
+        },
+      });
+      return Response.json(
+        { error: "Invalid transaction PIN. Three attempts used; account locked.", code: "ACCOUNT_LOCKED" },
+        { status: 423 },
+      );
+    }
+    await prisma.userSecurity.upsert({
+      where: { userId: auth.userId },
+      create: { userId: auth.userId, transactionPinFailedAttempts: failedAttempts },
+      update: { transactionPinFailedAttempts: failedAttempts },
+    });
+    const remainingAttempts = 3 - failedAttempts;
+    return Response.json(
+      {
+        error: "Invalid transaction PIN",
+        remainingAttempts,
+        code: "INVALID_TRANSACTION_PIN",
+      },
       { status: 401 },
     );
+  }
+  if ((security?.transactionPinFailedAttempts ?? 0) > 0) {
+    await prisma.userSecurity.update({
+      where: { userId: auth.userId },
+      data: { transactionPinFailedAttempts: 0 },
+    });
   }
 
   try {

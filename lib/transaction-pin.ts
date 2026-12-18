@@ -20,5 +20,5 @@ export function verifyTransactionPin(pin: string, stored: string | null | undefi
 }
 
 export function isValidTransactionPin(pin: unknown): pin is string {
-  return typeof pin === "string" && /^\d{4,8}$/.test(pin);
+  return typeof pin === "string" && /^\d{4}$/.test(pin);
 }

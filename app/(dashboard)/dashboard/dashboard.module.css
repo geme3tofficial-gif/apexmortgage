@@ -605,6 +605,114 @@
   gap: 9px;
 }
 
+.recipientSelectRow > button {
+  order: -1;
+}
+
+.transferReceipt {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  padding: 22px;
+  position: relative;
+}
+
+.receiptWatermark {
+  color: rgb(30 53 84 / 5%);
+  font-size: 54px;
+  font-weight: 900;
+  left: 50%;
+  letter-spacing: 8px;
+  pointer-events: none;
+  position: absolute;
+  top: 48%;
+  transform: translate(-50%, -50%) rotate(-28deg);
+  user-select: none;
+  white-space: nowrap;
+}
+
+.receiptHeader {
+  align-items: center;
+  border-bottom: 2px solid var(--gold);
+  display: flex;
+  gap: 12px;
+  padding-bottom: 14px;
+  position: relative;
+  z-index: 1;
+}
+
+.receiptHeader div {
+  display: grid;
+}
+
+.receiptHeader strong {
+  color: var(--navy);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 21px;
+}
+
+.receiptStatus {
+  background: #edf8f1;
+  color: #207a48;
+  font-weight: 800;
+  margin: 16px 0;
+  padding: 10px;
+  text-align: center;
+}
+
+.receiptDetails {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.receiptDetails div {
+  border-bottom: 1px solid #edf1f5;
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 12px;
+  padding: 9px 0;
+}
+
+.receiptDetails dt {
+  color: var(--muted);
+}
+
+.receiptDetails dd {
+  margin: 0;
+  text-align: right;
+  word-break: break-word;
+}
+
+.receiptDetails dd small {
+  display: block;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .modalActions {
+    display: none;
+  }
+
+  .transferReceipt,
+  .transferReceipt * {
+    visibility: visible;
+  }
+
+  .transferReceipt {
+    left: 0;
+    position: absolute;
+    top: 0;
+    width: 100%;
+  }
+}
+
 .recipientSelectRow .field {
   flex: 1;
   min-width: 0;
@@ -766,6 +874,50 @@
   gap: 10px;
   justify-content: flex-end;
   margin-top: 4px;
+}
+
+.modalToast {
+  background: #fff1f1;
+  border: 1px solid #e8a6a6;
+  border-radius: 8px;
+  color: #9e2f2f;
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0;
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.pinCodeFieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.pinCodeFieldset legend {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.pinCodeInputs {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.pinCodeInputs input {
+  border: 1px solid #cad5e1;
+  border-radius: 8px;
+  font-size: 22px;
+  height: 48px;
+  text-align: center;
+  width: 48px;
+}
+
+.pinTextInput {
+  width: 100%;
 }
 
 .buttonPrimary,

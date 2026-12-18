@@ -390,6 +390,7 @@ model AdminAuditLog {
 model UserSecurity {
   userId                        String    @id @map("user_id") @db.Uuid
   transactionPinHash            String?   @map("transaction_pin_hash") @db.VarChar(255)
+  transactionPinFailedAttempts  Int       @default(0) @map("transaction_pin_failed_attempts")
   failedLoginCount              Int       @default(0) @map("failed_login_count")
   lockedAt                      DateTime? @map("locked_at") @db.Timestamptz(6)
   lockReason                    String?   @map("lock_reason") @db.VarChar(255)

@@ -230,8 +230,8 @@ export default function AuthForm({
         setMessage("The transaction PINs do not match. Please try again.");
         return;
       }
-      if (!/^\d{4,8}$/.test(registrationDetails.transactionPin)) {
-        setMessage("Enter a numeric transaction PIN of 4 to 8 digits.");
+      if (!/^\d{4}$/.test(registrationDetails.transactionPin)) {
+        setMessage("Enter an exactly four-digit transaction PIN.");
         return;
       }
     }
@@ -811,14 +811,14 @@ export default function AuthForm({
                       autoComplete="off"
                       id="register-transaction-pin"
                       inputMode="numeric"
-                      maxLength={8}
+                      maxLength={4}
                       minLength={4}
                       name="transactionPin"
                       onChange={(e) =>
                         updateRegistrationField("transactionPin", e.target.value)
                       }
-                      pattern="[0-9]{4,8}"
-                      placeholder="4 to 8 digits"
+                      pattern="[0-9]{4}"
+                      placeholder="Exactly 4 digits"
                       required
                       type="password"
                       value={details.transactionPin}
@@ -832,10 +832,10 @@ export default function AuthForm({
                       autoComplete="off"
                       id="register-transaction-pin-confirmation"
                       inputMode="numeric"
-                      maxLength={8}
+                      maxLength={4}
                       minLength={4}
                       onChange={(e) => setTransactionPinConfirmation(e.target.value)}
-                      pattern="[0-9]{4,8}"
+                      pattern="[0-9]{4}"
                       placeholder="Re-enter your PIN"
                       required
                       type="password"
