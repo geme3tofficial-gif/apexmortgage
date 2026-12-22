@@ -1411,8 +1411,9 @@ export default function DashboardShell({ children }: { children: React.ReactNode
             <header className={styles.receiptHeader}>
               <Image
                 alt=""
+                className={styles.receiptEmblem}
                 height={44}
-                src="/images/surecrest-emblem.png"
+                src="/images/surecrest-emblem-navy-gold.png"
                 width={44}
               />
               <div>
@@ -1425,8 +1426,10 @@ export default function DashboardShell({ children }: { children: React.ReactNode
               <div><dt>Reference</dt><dd>{transferReceipt.reference || "Pending"}</dd></div>
               <div><dt>Date & time</dt><dd>{new Date(transferReceipt.createdAt).toLocaleString("en-US")}</dd></div>
               <div><dt>Amount</dt><dd>{formatReceiptAmount(transferReceipt.amount, transferReceipt.currency)}</dd></div>
-              <div><dt>Sender</dt><dd>{transferReceipt.senderName}<small>{transferReceipt.senderAccount}</small></dd></div>
-              <div><dt>Receiver</dt><dd>{transferReceipt.receiverName}<small>{transferReceipt.receiverAccount}</small></dd></div>
+              <div><dt>Sender name</dt><dd>{transferReceipt.senderName}</dd></div>
+              <div><dt>Sender account</dt><dd>{transferReceipt.senderAccount}</dd></div>
+              <div><dt>Receiver name</dt><dd>{transferReceipt.receiverName}</dd></div>
+              <div><dt>Receiver account</dt><dd>{transferReceipt.receiverAccount}</dd></div>
               <div><dt>Description</dt><dd>{transferReceipt.description}</dd></div>
               <div><dt>Status</dt><dd>Successful</dd></div>
             </dl>

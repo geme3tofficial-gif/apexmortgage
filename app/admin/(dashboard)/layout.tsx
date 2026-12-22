@@ -31,6 +31,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           <Link className={styles.navLink} href="/admin/branches">
             Branches
           </Link>
+          <Link className={styles.navLink} href="/admin/counter-transactions">
+            Counter transactions
+          </Link>
           <Link className={styles.navLink} href="/admin/money-movements">
             Requests &amp; staff
           </Link>

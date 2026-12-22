@@ -102,7 +102,7 @@ export async function GET(request: Request) {
                   user: { select: { id: true, firstName: true, lastName: true } },
                 },
               },
-              branchCashAccount: { select: { name: true } },
+              branchCashAccount: { select: { name: true, currency: true } },
             },
           },
           currencyWalletEntries: {
@@ -146,7 +146,7 @@ export async function GET(request: Request) {
               accountNumberLastFour: true,
             },
           },
-          branchCashAccount: { select: { name: true } },
+          branchCashAccount: { select: { name: true, currency: true } },
         },
       }),
       prisma.$queryRaw<Array<{ month: Date; currency: string; amount: string }>>`
@@ -258,12 +258,12 @@ export async function GET(request: Request) {
                   ? [{
                       direction: entry.direction,
                       amount: entry.amount.toString(),
-                      currency: "",
+                      currency: entry.branchCashAccount.currency.trim(),
                       accountNumberLastFour: "",
                       accountLabel: `Branch cash · ${entry.branchCashAccount.name}`,
                       accountHolderName: entry.branchCashAccount.name,
                       branchName: entry.branchCashAccount.name,
-                      isCustomerAccount: true,
+                      isCustomerAccount: false,
                     }]
                   : [],
               ),
@@ -377,12 +377,12 @@ export async function GET(request: Request) {
               ? {
                   direction: isDeposit ? "DEBIT" : "CREDIT",
                   amount: movement.amount.toString(),
-                  currency: movement.currency.trim(),
+                  currency: movement.branchCashAccount?.currency.trim() ?? movement.currency.trim(),
                   accountNumberLastFour: "",
                   accountLabel: `Branch cash · ${movement.branchCashAccount.name}`,
                   accountHolderName: movement.branchCashAccount.name,
                   branchName: movement.branchCashAccount.name,
-                  isCustomerAccount: true,
+                  isCustomerAccount: false,
                 }
               : null;
             const entries = [

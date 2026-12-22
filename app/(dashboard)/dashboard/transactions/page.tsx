@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { currencyMinorUnits } from "@/lib/currencies";
+import { currencyMinorUnits, formatCurrencyAmount } from "@/lib/currencies";
 import DashboardModal from "../dashboard-modal";
 import { ListingSkeleton } from "../dashboard-skeleton";
 import styles from "../dashboard.module.css";
@@ -47,6 +47,7 @@ export default function TransactionsPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [selectedReceipt, setSelectedReceipt] = useState<Transaction | null>(null);
+  const [openTransactionMenu, setOpenTransactionMenu] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -153,6 +154,21 @@ export default function TransactionsPage() {
     return transaction.parties
       .filter((party) => party.role === role)
       .map((party) => `${party.name}${party.details ? ` ${party.details}` : ""}`)
+      .join("; ") || "—";
+  }
+
+  function partyDisplayNames(transaction: Transaction, role: "SENDER" | "RECEIVER") {
+    return transaction.parties
+      .filter((party) => party.role === role)
+      .map((party) => party.name)
+      .join("; ") || "—";
+  }
+
+  function partyDetails(transaction: Transaction, role: "SENDER" | "RECEIVER") {
+    return transaction.parties
+      .filter((party) => party.role === role)
+      .map((party) => party.details)
+      .filter(Boolean)
       .join("; ") || "—";
   }
 
@@ -281,7 +297,14 @@ export default function TransactionsPage() {
         ) : (
           <div className={styles.dataList}>
             {transactions.map((transaction) => (
-              <article className={styles.dataRow} key={transaction.id}>
+              <article
+                className={`${styles.dataRow} ${
+                  openTransactionMenu === transaction.id
+                    ? styles.dataRowMenuOpen
+                    : ""
+                }`}
+                key={transaction.id}
+              >
                 <div>
                   <strong>{transactionDescription(transaction)}</strong>
                   <small>{transactionTypeLabel(transaction.type)}</small>
@@ -317,7 +340,8 @@ export default function TransactionsPage() {
                       .filter((party) => party.role === "SENDER")
                       .map((party, index) => (
                         <span key={`${transaction.id}-sender-${index}`}>
-                          {party.name} · {party.details}
+                          <span className={styles.partyName}>{party.name}</span>
+                          <span className={styles.partyDetails}>{party.details}</span>
                         </span>
                       ))}
                     {transaction.parties.filter((party) => party.role === "SENDER").length === 0 && "—"}
@@ -330,7 +354,8 @@ export default function TransactionsPage() {
                       .filter((party) => party.role === "RECEIVER")
                       .map((party, index) => (
                         <span key={`${transaction.id}-receiver-${index}`}>
-                          {party.name} · {party.details}
+                          <span className={styles.partyName}>{party.name}</span>
+                          <span className={styles.partyDetails}>{party.details}</span>
                         </span>
                       ))}
                     {transaction.parties.filter((party) => party.role === "RECEIVER").length === 0 && "—"}
@@ -338,28 +363,54 @@ export default function TransactionsPage() {
                 </div>
                 <div>
                   {transaction.entries.map((entry, index) => (
-                    <small key={`${transaction.id}-${index}`}>
-                      <span className={styles.pill}>{entry.direction.toLowerCase()}</span>{" "}
-                      {entry.currency}{" "}
-                      {Number(entry.amount).toLocaleString("en-US", {
-                        minimumFractionDigits: currencyMinorUnits(entry.currency),
-                        maximumFractionDigits: currencyMinorUnits(entry.currency),
-                      })}{" "}
-                      · {entry.accountLabel}
+                    <small
+                      className={
+                        entry.direction === "CREDIT"
+                          ? styles.creditAmount
+                          : styles.debitAmount
+                      }
+                      key={`${transaction.id}-${index}`}
+                    >
+                      <span className={styles.transactionDirection}>
+                        {entry.direction.toLowerCase()}
+                      </span>
+                      <span className={styles.transactionAmount}>
+                        {formatCurrencyAmount(entry.amount, entry.currency)}
+                      </span>
                     </small>
                   ))}
                 </div>
                 <div className={styles.receiptActions}>
                   <time dateTime={transaction.createdAt}>{formatDate(transaction.createdAt)}</time>
-                  <button className={styles.buttonSecondary} onClick={() => setSelectedReceipt(transaction)} type="button">
-                    View receipt
-                  </button>
-                  <button className={styles.buttonSecondary} onClick={() => void shareReceipt(transaction)} type="button">
-                    Share
-                  </button>
-                  <button className={styles.buttonSecondary} onClick={() => void downloadReceipt(transaction)} type="button">
-                    Download
-                  </button>
+                  <div className={styles.transactionMenu}>
+                    <button
+                      aria-expanded={openTransactionMenu === transaction.id}
+                      aria-haspopup="menu"
+                      aria-label={`Actions for transaction ${transaction.id.slice(0, 8)}`}
+                      className={styles.transactionMenuButton}
+                      onClick={() =>
+                        setOpenTransactionMenu((current) =>
+                          current === transaction.id ? null : transaction.id,
+                        )
+                      }
+                      type="button"
+                    >
+                      <span aria-hidden="true" className={styles.verticalEllipsis}>⋮</span>
+                    </button>
+                    {openTransactionMenu === transaction.id && (
+                      <div className={styles.transactionMenuPanel} role="menu">
+                        <button role="menuitem" onClick={() => { setSelectedReceipt(transaction); setOpenTransactionMenu(null); }} type="button">
+                          View receipt
+                        </button>
+                        <button role="menuitem" onClick={() => { void shareReceipt(transaction); setOpenTransactionMenu(null); }} type="button">
+                          Share
+                        </button>
+                        <button role="menuitem" onClick={() => { void downloadReceipt(transaction); setOpenTransactionMenu(null); }} type="button">
+                          Download
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </article>
             ))}
@@ -373,7 +424,7 @@ export default function TransactionsPage() {
         <DashboardModal onClose={() => setSelectedReceipt(null)} title="Bank transfer receipt">
           <div className={styles.transferReceipt}>
             <header className={styles.receiptHeader}>
-              <Image alt="" height={44} src="/images/surecrest-emblem.png" width={44} />
+              <Image alt="" className={styles.receiptEmblem} height={44} src="/images/surecrest-emblem-navy-gold.png" width={44} />
               <div>
                 <strong>Surecrest Bank</strong>
                 <span>Bank transfer receipt</span>
@@ -390,8 +441,10 @@ export default function TransactionsPage() {
               <div><dt>Reference</dt><dd>{receiptReference(selectedReceipt)}</dd></div>
               <div><dt>Date &amp; time</dt><dd>{formatDate(selectedReceipt.createdAt)}</dd></div>
               <div><dt>Amount</dt><dd>{receiptAmount(selectedReceipt)}</dd></div>
-              <div><dt>Sender</dt><dd>{partyNames(selectedReceipt, "SENDER")}</dd></div>
-              <div><dt>Receiver</dt><dd>{partyNames(selectedReceipt, "RECEIVER")}</dd></div>
+              <div><dt>Sender name</dt><dd>{partyDisplayNames(selectedReceipt, "SENDER")}</dd></div>
+              <div><dt>Sender account</dt><dd>{partyDetails(selectedReceipt, "SENDER")}</dd></div>
+              <div><dt>Receiver name</dt><dd>{partyDisplayNames(selectedReceipt, "RECEIVER")}</dd></div>
+              <div><dt>Receiver account</dt><dd>{partyDetails(selectedReceipt, "RECEIVER")}</dd></div>
               <div><dt>Description</dt><dd>{selectedReceipt.reason || transactionTypeLabel(selectedReceipt.type)}</dd></div>
               <div><dt>Status</dt><dd>{selectedReceipt.status === "SUCCESSFUL" ? "Successful" : selectedReceipt.status === "FAILED" ? "Failed" : "In-progress"}</dd></div>
             </dl>

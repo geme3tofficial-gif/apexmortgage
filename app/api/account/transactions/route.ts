@@ -83,7 +83,7 @@ export async function GET(request: Request) {
               user: { select: { id: true, firstName: true, lastName: true } },
             },
           },
-          branchCashAccount: { select: { name: true } },
+          branchCashAccount: { select: { name: true, currency: true } },
         },
       },
       currencyWalletEntries: {
@@ -146,7 +146,7 @@ export async function GET(request: Request) {
             accountNumberLastFour: true,
           },
         },
-        branchCashAccount: { select: { name: true } },
+        branchCashAccount: { select: { name: true, currency: true } },
       },
     }),
   ]);
@@ -176,12 +176,12 @@ export async function GET(request: Request) {
                 ? [{
                     direction: entry.direction,
                     amount: entry.amount.toString(),
-                    currency: "",
+                    currency: entry.branchCashAccount.currency.trim(),
                     accountNumberLastFour: "",
                     accountLabel: `Branch cash · ${entry.branchCashAccount.name}`,
                     accountHolderName: entry.branchCashAccount.name,
                     branchName: entry.branchCashAccount.name,
-                    isCustomerAccount: true,
+                    isCustomerAccount: false,
                   }]
                 : [],
             ),
@@ -303,7 +303,7 @@ export async function GET(request: Request) {
                 accountLabel: `Branch cash · ${movement.branchCashAccount.name}`,
                 accountHolderName: movement.branchCashAccount.name,
                 branchName: movement.branchCashAccount.name,
-                isCustomerAccount: true,
+                isCustomerAccount: false,
               }
             : null;
           const entries = [

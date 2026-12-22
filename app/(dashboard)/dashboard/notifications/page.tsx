@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ListingSkeleton } from "../dashboard-skeleton";
@@ -160,6 +161,14 @@ export default function NotificationsPage() {
                 }`}
                 key={notification.id}
               >
+                <Image
+                  alt=""
+                  aria-hidden="true"
+                  className={styles.notificationEmblem}
+                  height={34}
+                  src="/images/surecrest-emblem-white.png"
+                  width={34}
+                />
                 <div className={styles.notificationItemHeading}>
                   <div>
                     <strong>{notification.title}</strong>

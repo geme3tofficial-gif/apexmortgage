@@ -23,6 +23,7 @@ const branchFundingTypes = [
   LedgerTransactionType.BRANCH_OPENING_BALANCE,
   LedgerTransactionType.COUNTER_DEPOSIT,
   LedgerTransactionType.COUNTER_WITHDRAWAL,
+  LedgerTransactionType.INTERNAL_TRANSFER,
 ];
 
 class FundingConflictError extends Error {}
@@ -101,7 +102,6 @@ export async function GET(request: Request) {
           : {}),
       },
       orderBy: { createdAt: "desc" },
-      take: 100,
       select: {
         id: true,
         type: true,
@@ -116,6 +116,7 @@ export async function GET(request: Request) {
               select: {
                 id: true,
                 accountNumber: true,
+                accountType: true,
                 currency: true,
                 userId: true,
                 user: { select: { firstName: true, lastName: true } },
@@ -222,6 +223,7 @@ export async function GET(request: Request) {
       })),
       accounts: accounts.map((account) => ({
         id: account.id,
+        accountNumber: account.accountNumber,
         accountNumberLastFour: account.accountNumber.slice(-4),
         accountType: account.accountType,
         currency: account.currency.trim(),
@@ -242,13 +244,18 @@ export async function GET(request: Request) {
           amount: entry.amount.toString(),
           account: entry.account
             ? {
+                accountId: entry.account.id,
+                accountNumber: entry.account.accountNumber,
                 accountNumberLastFour: entry.account.accountNumber.slice(-4),
+                accountType: entry.account.accountType,
+                userId: entry.account.userId,
                 currency: entry.account.currency.trim(),
                 userName: `${entry.account.user.firstName} ${entry.account.user.lastName}`,
               }
             : null,
           branch: entry.branchCashAccount
             ? {
+                branchId: entry.branchCashAccount.id,
                 name: entry.branchCashAccount.name,
                 currency: entry.branchCashAccount.currency.trim(),
               }
@@ -288,32 +295,248 @@ export async function POST(request: Request) {
   }
 
   const accountId = body.accountId;
+  const sourceAccountId = body.sourceAccountId;
+  const destinationAccountId = body.destinationAccountId;
+  const manualTransfer = isRecord(body.manualTransfer)
+    ? body.manualTransfer
+    : null;
+  const manualTransferFields =
+    manualTransfer &&
+    typeof manualTransfer.sourceAccountName === "string" &&
+    typeof manualTransfer.sourceAccountNumber === "string" &&
+    typeof manualTransfer.sourceBankName === "string" &&
+    typeof manualTransfer.destinationAccountName === "string" &&
+    typeof manualTransfer.destinationAccountNumber === "string" &&
+    typeof manualTransfer.destinationBankName === "string";
   const branchCashAccountId = body.branchCashAccountId;
   const direction = body.direction;
   const amount = parseAmount(body.amount);
   const reason =
     typeof body.description === "string" ? body.description.trim() : "";
+  const transactionDateValue =
+    typeof body.transactionDate === "string"
+      ? body.transactionDate.trim()
+      : "";
+  const transactionDate =
+    transactionDateValue && /^\d{4}-\d{2}-\d{2}$/.test(transactionDateValue)
+      ? new Date(`${transactionDateValue}T12:00:00.000Z`)
+      : null;
+  if (transactionDateValue && (!transactionDate || Number.isNaN(transactionDate.getTime()))) {
+    return Response.json({ error: "Provide a valid transaction date." }, { status: 400 });
+  }
+
+  const validTransfer =
+    direction === "TRANSFER" &&
+    ((typeof sourceAccountId === "string" &&
+      uuidPattern.test(sourceAccountId) &&
+      typeof destinationAccountId === "string" &&
+      uuidPattern.test(destinationAccountId) &&
+      sourceAccountId !== destinationAccountId) ||
+      Boolean(manualTransferFields));
+  const validCounter =
+    (direction === "CREDIT" || direction === "DEBIT") &&
+    typeof accountId === "string" &&
+    uuidPattern.test(accountId);
+  const counterAccountId =
+    typeof accountId === "string" ? accountId : null;
 
   if (
-    typeof accountId !== "string" ||
-    !uuidPattern.test(accountId) ||
+    (!validTransfer && !validCounter) ||
     typeof branchCashAccountId !== "string" ||
     !uuidPattern.test(branchCashAccountId) ||
-    (direction !== "CREDIT" && direction !== "DEBIT") ||
     !amount ||
     reason.length < 8 ||
     reason.length > 500
   ) {
     return Response.json(
-      { error: "Provide a verified account, branch, direction, valid amount, and description of 8 to 500 characters." },
+      { error: "Provide verified source/destination accounts or a counter account, branch, valid type, and description of 8 to 500 characters." },
       { status: 400 },
     );
+  }
+
+  if (direction === "TRANSFER") {
+    if (manualTransferFields && manualTransfer) {
+      const manualResult = await prisma.$transaction(async (transaction) => {
+        const branch = await transaction.branchCashAccount.findUnique({
+          where: { id: branchCashAccountId as string },
+          select: { id: true, name: true, currency: true, isActive: true },
+        });
+        if (!branch || !branch.isActive) {
+          return { error: "The selected branch is unavailable or archived." };
+        }
+        const ledgerTransaction = await transaction.ledgerTransaction.create({
+          data: {
+            id: randomUUID(),
+            type: LedgerTransactionType.INTERNAL_TRANSFER,
+            adminActorUserId: actorUserId,
+            ...(transactionDate ? { createdAt: transactionDate } : {}),
+            reason: `${reason} | From ${String(manualTransfer.sourceAccountName)} (${String(manualTransfer.sourceAccountNumber)}, ${String(manualTransfer.sourceBankName)}) to ${String(manualTransfer.destinationAccountName)} (${String(manualTransfer.destinationAccountNumber)}, ${String(manualTransfer.destinationBankName)})`,
+            entries: {
+              create: [
+                { branchCashAccountId: branch.id, direction: LedgerEntryDirection.DEBIT, amount: amount as Prisma.Decimal, ...(transactionDate ? { createdAt: transactionDate } : {}) },
+                { branchCashAccountId: branch.id, direction: LedgerEntryDirection.CREDIT, amount: amount as Prisma.Decimal, ...(transactionDate ? { createdAt: transactionDate } : {}) },
+              ],
+            },
+          },
+          select: { id: true },
+        });
+        await transaction.adminAuditLog.create({
+          data: {
+            actorUserId,
+            action: AdminAuditAction.BRANCH_COUNTER_TRANSACTION,
+            changedFields: "transfer",
+            previousValue: amount.toString(),
+            newValue: amount.toString(),
+            reason: `${reason} | Source ${String(manualTransfer.sourceAccountNumber)}; destination ${String(manualTransfer.destinationAccountNumber)}`,
+          },
+        });
+        return {
+          transactionId: ledgerTransaction.id,
+          type: LedgerTransactionType.INTERNAL_TRANSFER,
+          branchName: branch.name,
+          currency: branch.currency.trim(),
+          sourceAccountNumber:
+            String(manualTransfer.sourceAccountNumber),
+          destinationAccountNumber:
+            String(manualTransfer.destinationAccountNumber),
+        };
+      }).catch((error: unknown) => {
+        if (isFundingSchemaNotReady(error)) return { schemaNotReady: true as const };
+        throw error;
+      });
+      if ("schemaNotReady" in manualResult) return fundingSchemaNotReadyResponse();
+      if ("error" in manualResult) {
+        return Response.json({ error: manualResult.error }, { status: 400 });
+      }
+      return Response.json(manualResult, { status: 201, headers: { "Cache-Control": "no-store" } });
+    }
+    const transferResult = await prisma.$transaction(async (transaction) => {
+      const [source, destination, branch] = await Promise.all([
+        transaction.account.findUnique({
+          where: { id: sourceAccountId as string },
+          select: {
+            id: true,
+            accountNumber: true,
+            currency: true,
+            balance: true,
+            status: true,
+            verificationStatus: true,
+            isDemo: true,
+          },
+        }),
+        transaction.account.findUnique({
+          where: { id: destinationAccountId as string },
+          select: {
+            id: true,
+            accountNumber: true,
+            currency: true,
+            balance: true,
+            status: true,
+            verificationStatus: true,
+            isDemo: true,
+          },
+        }),
+        transaction.branchCashAccount.findUnique({
+          where: { id: branchCashAccountId },
+          select: { id: true, name: true, currency: true, isActive: true },
+        }),
+      ]);
+      if (
+        !source ||
+        !destination ||
+        source.isDemo ||
+        destination.isDemo ||
+        source.status !== AccountStatus.ACTIVE ||
+        destination.status !== AccountStatus.ACTIVE ||
+        source.verificationStatus !== VerificationStatus.VERIFIED ||
+        destination.verificationStatus !== VerificationStatus.VERIFIED
+      ) {
+        return { error: "Only active, verified non-demo accounts can be transferred." };
+      }
+      if (!branch || !branch.isActive) {
+        return { error: "The selected branch is unavailable or archived." };
+      }
+      if (
+        source.currency.trim() !== destination.currency.trim() ||
+        source.currency.trim() !== branch.currency.trim()
+      ) {
+        return { error: "The source, destination, and branch must use the same currency." };
+      }
+      if (amount.decimalPlaces() > currencyMinorUnits(source.currency.trim())) {
+        return { error: "Yen transfer amounts must be whole numbers." };
+      }
+      if (source.balance.lt(amount)) {
+        return { error: "The source account has insufficient funds." };
+      }
+      if (destination.balance.add(amount).gt(maximumBalance)) {
+        return { error: "The destination account balance limit would be exceeded." };
+      }
+
+      const debit = await transaction.account.updateMany({
+        where: { id: source.id, balance: source.balance, isDemo: false },
+        data: { balance: source.balance.sub(amount) },
+      });
+      const credit = await transaction.account.updateMany({
+        where: { id: destination.id, balance: destination.balance, isDemo: false },
+        data: { balance: destination.balance.add(amount) },
+      });
+      if (debit.count !== 1 || credit.count !== 1) {
+        throw new FundingConflictError("An account changed during processing. Refresh and retry.");
+      }
+
+      const ledgerTransaction = await transaction.ledgerTransaction.create({
+        data: {
+          id: randomUUID(),
+          type: LedgerTransactionType.INTERNAL_TRANSFER,
+          adminActorUserId: actorUserId,
+          ...(transactionDate ? { createdAt: transactionDate } : {}),
+          reason,
+          entries: {
+            create: [
+              { accountId: source.id, direction: LedgerEntryDirection.DEBIT, amount, ...(transactionDate ? { createdAt: transactionDate } : {}) },
+              { accountId: destination.id, direction: LedgerEntryDirection.CREDIT, amount, ...(transactionDate ? { createdAt: transactionDate } : {}) },
+              { branchCashAccountId: branch.id, direction: LedgerEntryDirection.DEBIT, amount, ...(transactionDate ? { createdAt: transactionDate } : {}) },
+              { branchCashAccountId: branch.id, direction: LedgerEntryDirection.CREDIT, amount, ...(transactionDate ? { createdAt: transactionDate } : {}) },
+            ],
+          },
+        },
+        select: { id: true },
+      });
+      await transaction.adminAuditLog.create({
+        data: {
+          actorUserId,
+          accountId: source.id,
+          action: AdminAuditAction.BRANCH_COUNTER_TRANSACTION,
+          previousValue: source.balance.toString(),
+          newValue: source.balance.sub(amount).toString(),
+          changedFields: "balance",
+          reason: `${reason} (destination account ${destination.accountNumber})`,
+        },
+      });
+      return {
+        transactionId: ledgerTransaction.id,
+        type: LedgerTransactionType.INTERNAL_TRANSFER,
+        sourceAccountNumberLastFour: source.accountNumber.slice(-4),
+        destinationAccountNumberLastFour: destination.accountNumber.slice(-4),
+        branchName: branch.name,
+        currency: source.currency.trim(),
+      };
+    }).catch((error: unknown) => {
+      if (isFundingSchemaNotReady(error)) return { schemaNotReady: true as const };
+      if (error instanceof FundingConflictError) return { error: error.message, conflict: true as const };
+      throw error;
+    });
+    if ("schemaNotReady" in transferResult) return fundingSchemaNotReadyResponse();
+    if ("error" in transferResult) {
+      return Response.json({ error: transferResult.error }, { status: "conflict" in transferResult ? 409 : 400 });
+    }
+    return Response.json(transferResult, { status: 201, headers: { "Cache-Control": "no-store" } });
   }
 
   const result = await prisma.$transaction(async (transaction) => {
     const [account, branch] = await Promise.all([
       transaction.account.findUnique({
-        where: { id: accountId },
+        where: { id: counterAccountId as string },
         select: {
           id: true,
           userId: true,
@@ -351,9 +574,6 @@ export async function POST(request: Request) {
     }
     if (!branch.isActive) {
       return { error: "The selected branch is archived and cannot process transactions." };
-    }
-    if (account.currency.trim() !== branch.currency.trim()) {
-      return { error: "The customer account and branch must use the same currency." };
     }
     const emailRows = await transaction.$queryRaw<Array<{ email: string }>>`
       SELECT email FROM auth.users WHERE id = ${account.userId}::uuid LIMIT 1
@@ -403,7 +623,6 @@ export async function POST(request: Request) {
       where: {
         id: branch.id,
         balance: branch.balance,
-        currency: account.currency,
         isActive: true,
       },
       data: { balance: branchBalance },
@@ -430,6 +649,7 @@ export async function POST(request: Request) {
             ? LedgerTransactionType.COUNTER_DEPOSIT
             : LedgerTransactionType.COUNTER_WITHDRAWAL,
         adminActorUserId: actorUserId,
+        ...(transactionDate ? { createdAt: transactionDate } : {}),
         reason,
         entries: {
           create: [
@@ -437,11 +657,13 @@ export async function POST(request: Request) {
               accountId: account.id,
               direction: customerDirection,
               amount,
+              ...(transactionDate ? { createdAt: transactionDate } : {}),
             },
             {
               branchCashAccountId: branch.id,
               direction: branchDirection,
               amount,
+              ...(transactionDate ? { createdAt: transactionDate } : {}),
             },
           ],
         },

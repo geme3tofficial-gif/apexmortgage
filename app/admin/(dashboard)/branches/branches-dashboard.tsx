@@ -88,12 +88,8 @@ export default function BranchesDashboard() {
   );
   const eligibleAccounts = useMemo(
     () =>
-      selectedBranch
-        ? (fundingData?.accounts ?? []).filter(
-            (account) => account.currency === selectedBranch.currency,
-          )
-        : [],
-    [fundingData, selectedBranch],
+      fundingData?.accounts ?? [],
+    [fundingData],
   );
   const selectedAccount = eligibleAccounts.find(
     (account) => account.id === accountId,
@@ -210,8 +206,7 @@ export default function BranchesDashboard() {
           setAccountId((current) =>
             result.accounts.some(
               (account) =>
-                account.id === current &&
-                account.currency === selectedBranch.currency,
+                account.id === current,
             )
               ? current
               : "",
