@@ -85,6 +85,15 @@ enum LedgerTransactionType {
   @@map("ledger_transaction_type")
 }
 
+enum LedgerTransactionStatus {
+  SUCCESSFUL  @map("successful")
+  PENDING     @map("pending")
+  IN_PROGRESS @map("in_progress")
+  FAILED      @map("failed")
+
+  @@map("ledger_transaction_status")
+}
+
 enum MoneyMovementType {
   WALLET_TRANSFER
   COUNTER_DEPOSIT
@@ -459,6 +468,7 @@ model SecurityEvent {
 model LedgerTransaction {
   id                     String                       @id @default(uuid()) @db.Uuid
   type                   LedgerTransactionType
+  status                 LedgerTransactionStatus      @default(SUCCESSFUL)
   initiatedByUserId      String?                      @map("initiated_by_user_id") @db.Uuid
   adminActorUserId       String?                      @map("admin_actor_user_id") @db.Uuid
   reason                 String                       @db.VarChar(500)

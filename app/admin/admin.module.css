@@ -434,6 +434,80 @@
   margin: 0;
 }
 
+.counterToast {
+  align-items: center;
+  border-radius: 8px;
+  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.28);
+  display: flex;
+  font-size: 13px;
+  font-weight: 700;
+  gap: 12px;
+  justify-content: space-between;
+  left: 50%;
+  max-width: calc(100vw - 32px);
+  padding: 12px 13px 12px 16px;
+  position: fixed;
+  top: 16px;
+  transform: translateX(-50%);
+  width: max-content;
+  z-index: 2147483647;
+}
+
+.counterToastError {
+  background: #fff;
+  border: 1px solid #dc8a84;
+  color: #8f2f28;
+}
+
+.counterToastSuccess {
+  background: #fff;
+  border: 1px solid #78b58e;
+  color: #24643d;
+}
+
+.counterToast span {
+  max-width: min(620px, calc(100vw - 90px));
+}
+
+.counterToast button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 18px;
+  height: 24px;
+  justify-content: center;
+  padding: 0;
+  width: 24px;
+}
+
+.loadingButton {
+  align-items: center;
+  cursor: wait !important;
+  display: inline-flex;
+  gap: 8px;
+  justify-content: center;
+  opacity: 0.78;
+}
+
+.buttonSpinner {
+  animation: counterButtonSpin 0.8s linear infinite;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-radius: 50%;
+  border-top-color: #fff;
+  display: inline-block;
+  height: 14px;
+  width: 14px;
+}
+
+@keyframes counterButtonSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .transactionActionTabs {
   grid-column: 1 / -1;
   display: grid;
@@ -533,6 +607,298 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.csvMappingWorkspace {
+  display: grid;
+  gap: 14px;
+}
+
+.csvMappingSummary {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #dfe4ea;
+  border-radius: 9px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+}
+
+.csvMappingSummary > div {
+  display: grid;
+  gap: 2px;
+}
+
+.csvMappingSummary strong {
+  color: #343a44;
+  font-size: 13px;
+}
+
+.csvMappingSummary small,
+.mappingSectionHeading small {
+  color: #737c88;
+  font-size: 11px;
+}
+
+.mappingCountWarning,
+.mappingCountComplete {
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 750;
+  padding: 6px 9px;
+  white-space: nowrap;
+}
+
+.mappingCountWarning {
+  background: #fff1d6;
+  color: #8a5a10;
+}
+
+.mappingCountComplete {
+  background: #dff3e7;
+  color: #27704a;
+}
+
+.csvColumnsPanel,
+.mappingSection {
+  background: #fff;
+  border: 1px solid #dfe4ea;
+  border-radius: 9px;
+  padding: 14px;
+}
+
+.mappingSection {
+  border-left: 3px solid #62a878;
+}
+
+.mappingSectionUnmapped {
+  border-left-color: #d69a38;
+}
+
+.mappingSectionHeading {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.mappingSectionHeading > div {
+  display: grid;
+  gap: 2px;
+}
+
+.mappingSectionHeading strong {
+  color: #343a44;
+  font-size: 13px;
+}
+
+.mappingSectionCount {
+  align-items: center;
+  background: #edf0f4;
+  border-radius: 999px;
+  color: #626c78;
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 800;
+  height: 24px;
+  justify-content: center;
+  min-width: 24px;
+  padding: 0 7px;
+}
+
+.branchSourcePanel {
+  background: #fff;
+  border: 1px solid #dfe4ea;
+  border-radius: 9px;
+  padding: 14px;
+}
+
+.branchSourceToggle {
+  background: #edf0f4;
+  border-radius: 8px;
+  display: grid;
+  gap: 3px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 3px;
+}
+
+.branchSourceToggle button {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: #626c78;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  min-height: 38px;
+  padding: 8px 10px;
+}
+
+.branchSourceToggle .branchSourceActive {
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(17, 24, 39, 0.14);
+  color: #112b50;
+}
+
+.existingBranchPicker {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.existingBranchPicker span {
+  color: #626c78;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.existingBranchPicker select {
+  background: #fff;
+  border: 1px solid #dce1e6;
+  border-radius: 6px;
+  color: #2d333d;
+  font: inherit;
+  font-size: 12px;
+  min-height: 39px;
+  padding: 0 10px;
+  width: 100%;
+}
+
+.csvColumnChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.csvColumnMapped,
+.csvColumnUnmapped {
+  align-items: center;
+  border-radius: 7px;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 7px;
+  padding: 7px 9px;
+}
+
+.csvColumnMapped {
+  background: #edf8f1;
+  border: 1px solid #acd5bb;
+  color: #27704a;
+}
+
+.csvColumnUnmapped {
+  background: #f3f4f6;
+  border: 1px solid #d8dde4;
+  color: #626c78;
+}
+
+.csvColumnMapped small,
+.csvColumnUnmapped small {
+  font-size: 9px;
+  font-weight: 800;
+  opacity: 0.75;
+  text-transform: uppercase;
+}
+
+.mappingGrid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+.mappingField {
+  border-radius: 8px;
+  display: grid !important;
+  gap: 7px;
+  padding: 11px;
+}
+
+.mappingFieldMapped {
+  background: #f5fbf7;
+  border: 1px solid #acd5bb;
+}
+
+.mappingFieldUnmapped {
+  background: #fffaf1;
+  border: 1px solid #e8c98f;
+}
+
+.mappingFieldHeading {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mappingFieldHeading strong {
+  color: #343a44;
+  font-size: 12px;
+}
+
+.requiredFieldBadge,
+.optionalFieldBadge {
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 3px 6px;
+  text-transform: uppercase;
+}
+
+.requiredFieldBadge {
+  background: #f8e1df;
+  color: #9b3d34;
+}
+
+.optionalFieldBadge {
+  background: #edf0f4;
+  color: #626c78;
+}
+
+.mappingField select {
+  background: #fff;
+  border: 1px solid #cfd6df;
+  border-radius: 6px;
+  color: #2d333d;
+  font: inherit;
+  font-size: 12px;
+  min-height: 38px;
+  padding: 0 9px;
+  width: 100%;
+}
+
+.mappingFieldMapped select {
+  border-color: #89bd9b;
+}
+
+.mappingFieldUnmapped select {
+  border-color: #ddb86f;
+}
+
+.mappingField small {
+  color: #737c88;
+  font-size: 10px;
+}
+
+.mappingFieldMapped small {
+  color: #27704a;
+}
+
+.mappingEmptyState,
+.csvMappingHelp,
+.unusedCsvNotice {
+  color: #737c88;
+  font-size: 11px;
+  margin: 0;
+}
+
+.unusedCsvNotice {
+  background: #f3f4f6;
+  border-radius: 7px;
+  padding: 9px 10px;
 }
 
 .accountPicker {

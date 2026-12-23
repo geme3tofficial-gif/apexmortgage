@@ -10,6 +10,38 @@ const directions: Record<string, LedgerEntryDirection> = {
   debit: LedgerEntryDirection.DEBIT,
 };
 
+function parseManualTransferReason(reason: string) {
+  const markerIndex = reason.search(/\s+\|\s+From\s+/i);
+  if (markerIndex < 0) return null;
+
+  const partiesMatch = reason.slice(markerIndex).match(/\|\s+From\s+([\s\S]*)$/i);
+  if (!partiesMatch) return null;
+  const parties = partiesMatch[1];
+  const toIndex = parties.lastIndexOf(" to ");
+  if (toIndex < 0) return null;
+
+  const parseParty = (party: string) => {
+    const match = party.match(/^(.+?) \(([^,]+), ([^)]+)\)$/);
+    if (!match) return null;
+    const [, namedParty, accountNumber, bankName] = match;
+    const accountType = ["Checking", "Current", "Savings", "Corporate"].find((type) =>
+      namedParty.startsWith(`${type} `),
+    );
+    return {
+      name: accountType ? namedParty.slice(accountType.length + 1) : namedParty,
+      accountType: accountType ?? "",
+      accountNumber,
+      bankName,
+    };
+  };
+
+  return {
+    description: reason.slice(0, markerIndex).trim(),
+    source: parseParty(parties.slice(0, toIndex)),
+    destination: parseParty(parties.slice(toIndex + 4)),
+  };
+}
+
 export async function GET(request: Request) {
   const auth = await authorizeDashboardRequest(request);
   if ("response" in auth) return auth.response;
@@ -53,6 +85,7 @@ export async function GET(request: Request) {
     select: {
       id: true,
       type: true,
+      status: true,
       reason: true,
       createdAt: true,
       externalTransfer: {
@@ -79,6 +112,7 @@ export async function GET(request: Request) {
           account: {
             select: {
               accountNumber: true,
+              accountType: true,
               currency: true,
               user: { select: { id: true, firstName: true, lastName: true } },
             },
@@ -196,13 +230,73 @@ export async function GET(request: Request) {
               isCustomerAccount: true,
             })),
           ];
-          const parties = entries.map((entry) => ({
-            role: entry.direction === "DEBIT" ? "SENDER" as const : "RECEIVER" as const,
-            name: entry.branchName
-              ? `Branch · ${entry.accountHolderName}`
-              : entry.accountHolderName,
-            details: entry.accountLabel,
-          }));
+          const manualTransfer = parseManualTransferReason(transaction.reason);
+          const surecrestAccounts = new Map(
+            transaction.entries.flatMap((entry) =>
+              entry.account
+                ? [[
+                    entry.account.accountNumber,
+                    {
+                      name: `${entry.account.user.firstName} ${entry.account.user.lastName}`.trim(),
+                      accountType: entry.account.accountType,
+                    },
+                  ] as const]
+                : [],
+            ),
+          );
+          const mapManualParty = (
+            party: {
+              name: string;
+              accountType: string;
+              accountNumber: string;
+              bankName: string;
+            } | null,
+          ) => {
+            if (!party) return null;
+            const account = surecrestAccounts.get(party.accountNumber);
+            const accountType =
+              party.accountType ||
+              (account ? account.accountType : "");
+            if (account) {
+              return {
+                name: account.name,
+                details: [
+                  accountType ? accountType.toLowerCase() : "",
+                  `•••• ${party.accountNumber.slice(-4)}`,
+                  party.bankName,
+                ].filter(Boolean).join(" · "),
+              };
+            }
+            return {
+              name: party.name,
+              details: [
+                accountType ? accountType.toLowerCase() : "",
+                `•••• ${party.accountNumber.slice(-4)}`,
+                party.bankName,
+              ].filter(Boolean).join(" · "),
+            };
+          };
+          const parties = manualTransfer
+            ? [
+                (() => {
+                  const party = mapManualParty(manualTransfer.source);
+                  return party ? { role: "SENDER" as const, ...party } : null;
+                })(),
+                (() => {
+                  const party = mapManualParty(manualTransfer.destination);
+                  return party ? { role: "RECEIVER" as const, ...party } : null;
+                })(),
+              ].filter(
+                (party): party is { role: "SENDER" | "RECEIVER"; name: string; details: string } =>
+                  Boolean(party),
+              )
+            : entries
+                .filter((entry) => entry.branchName == null)
+                .map((entry) => ({
+                  role: entry.direction === "DEBIT" ? "SENDER" as const : "RECEIVER" as const,
+                  name: entry.accountHolderName,
+                  details: entry.accountLabel,
+                }));
           if (transaction.externalTransfer) {
             parties.push({
               role: "RECEIVER",
@@ -212,7 +306,7 @@ export async function GET(request: Request) {
                 `•••• ${transaction.externalTransfer.recipient.accountNumberLastFour}`,
               ].filter(Boolean).join(" · "),
             });
-          } else if (parties.length === 1) {
+          } else if (!manualTransfer && parties.length === 1) {
             parties.push({
               role: parties[0].role === "SENDER" ? "RECEIVER" : "SENDER",
               name: "Surecrest Bank",
@@ -226,11 +320,17 @@ export async function GET(request: Request) {
               : transaction.externalTransfer?.status === "FAILED" ||
                   transaction.moneyMovementRequest?.status === "REJECTED"
                 ? "FAILED"
-                : "SUCCESSFUL";
+                : transaction.status === "PENDING"
+                  ? "IN_PROGRESS"
+                  : transaction.status === "IN_PROGRESS"
+                    ? "IN_PROGRESS"
+                    : transaction.status === "FAILED"
+                      ? "FAILED"
+                      : "SUCCESSFUL";
           return {
             id: transaction.id,
             type: transaction.type,
-            reason: transaction.reason,
+            reason: manualTransfer?.description ?? transaction.reason,
             createdAt: transaction.createdAt.toISOString(),
             externalTransfer: transaction.externalTransfer
               ? {

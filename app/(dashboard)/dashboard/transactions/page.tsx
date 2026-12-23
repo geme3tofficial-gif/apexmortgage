@@ -36,6 +36,7 @@ type Transaction = {
     currency: string;
     accountNumberLastFour: string;
     accountLabel: string;
+    accountHolderName?: string;
   }>;
 };
 
@@ -100,14 +101,14 @@ export default function TransactionsPage() {
         transaction.entries.map((entry) => [
           transaction.createdAt,
           transaction.type,
-          transaction.reason,
+          transactionDescriptionOnly(transaction.reason),
           transaction.branchName ?? "",
           transaction.status,
-          transaction.parties
+          effectiveParties(transaction)
             .filter((party) => party.role === "SENDER")
             .map((party) => `${party.name} ${party.details}`)
             .join("; "),
-          transaction.parties
+          effectiveParties(transaction)
             .filter((party) => party.role === "RECEIVER")
             .map((party) => `${party.name} ${party.details}`)
             .join("; "),
@@ -150,22 +151,37 @@ export default function TransactionsPage() {
     })}`;
   }
 
+  function effectiveParties(transaction: Transaction) {
+    const manual = manualTransferParties(transaction.reason);
+    if (!manual) return transaction.parties;
+    const resolveParty = (party: typeof manual.source, role: "SENDER" | "RECEIVER") => ({
+      role,
+      name: party.name,
+      details: [
+        party.accountType ? party.accountType.toLowerCase() : "",
+        `•••• ${party.accountNumber.slice(-4)}`,
+        party.bankName,
+      ].filter(Boolean).join(" · "),
+    });
+    return [resolveParty(manual.source, "SENDER"), resolveParty(manual.destination, "RECEIVER")];
+  }
+
   function partyNames(transaction: Transaction, role: "SENDER" | "RECEIVER") {
-    return transaction.parties
+    return effectiveParties(transaction)
       .filter((party) => party.role === role)
       .map((party) => `${party.name}${party.details ? ` ${party.details}` : ""}`)
       .join("; ") || "—";
   }
 
   function partyDisplayNames(transaction: Transaction, role: "SENDER" | "RECEIVER") {
-    return transaction.parties
+    return effectiveParties(transaction)
       .filter((party) => party.role === role)
       .map((party) => party.name)
       .join("; ") || "—";
   }
 
   function partyDetails(transaction: Transaction, role: "SENDER" | "RECEIVER") {
-    return transaction.parties
+    return effectiveParties(transaction)
       .filter((party) => party.role === role)
       .map((party) => party.details)
       .filter(Boolean)
@@ -181,7 +197,7 @@ export default function TransactionsPage() {
       `Amount: ${receiptAmount(transaction)}`,
       `Sender: ${partyNames(transaction, "SENDER")}`,
       `Receiver: ${partyNames(transaction, "RECEIVER")}`,
-      `Description: ${transaction.reason || transactionTypeLabel(transaction.type)}`,
+      `Description: ${transactionDescription(transaction)}`,
     ].join("\n");
 
     if (navigator.share) {
@@ -221,7 +237,7 @@ export default function TransactionsPage() {
       ["Amount", receiptAmount(transaction)],
       ["Sender", partyNames(transaction, "SENDER")],
       ["Receiver", partyNames(transaction, "RECEIVER")],
-      ["Description", transaction.reason || transactionTypeLabel(transaction.type)],
+      ["Description", transactionDescription(transaction)],
       ["Status", status],
     ];
 
@@ -336,7 +352,7 @@ export default function TransactionsPage() {
                 <div>
                   <small>
                     <strong>Sender</strong>
-                    {transaction.parties
+                    {effectiveParties(transaction)
                       .filter((party) => party.role === "SENDER")
                       .map((party, index) => (
                         <span key={`${transaction.id}-sender-${index}`}>
@@ -344,13 +360,13 @@ export default function TransactionsPage() {
                           <span className={styles.partyDetails}>{party.details}</span>
                         </span>
                       ))}
-                    {transaction.parties.filter((party) => party.role === "SENDER").length === 0 && "—"}
+                    {effectiveParties(transaction).filter((party) => party.role === "SENDER").length === 0 && "—"}
                   </small>
                 </div>
                 <div>
                   <small>
                     <strong>Receiver</strong>
-                    {transaction.parties
+                    {effectiveParties(transaction)
                       .filter((party) => party.role === "RECEIVER")
                       .map((party, index) => (
                         <span key={`${transaction.id}-receiver-${index}`}>
@@ -358,7 +374,7 @@ export default function TransactionsPage() {
                           <span className={styles.partyDetails}>{party.details}</span>
                         </span>
                       ))}
-                    {transaction.parties.filter((party) => party.role === "RECEIVER").length === 0 && "—"}
+                    {effectiveParties(transaction).filter((party) => party.role === "RECEIVER").length === 0 && "—"}
                   </small>
                 </div>
                 <div>
@@ -445,7 +461,7 @@ export default function TransactionsPage() {
               <div><dt>Sender account</dt><dd>{partyDetails(selectedReceipt, "SENDER")}</dd></div>
               <div><dt>Receiver name</dt><dd>{partyDisplayNames(selectedReceipt, "RECEIVER")}</dd></div>
               <div><dt>Receiver account</dt><dd>{partyDetails(selectedReceipt, "RECEIVER")}</dd></div>
-              <div><dt>Description</dt><dd>{selectedReceipt.reason || transactionTypeLabel(selectedReceipt.type)}</dd></div>
+              <div><dt>Description</dt><dd>{transactionDescription(selectedReceipt)}</dd></div>
               <div><dt>Status</dt><dd>{selectedReceipt.status === "SUCCESSFUL" ? "Successful" : selectedReceipt.status === "FAILED" ? "Failed" : "In-progress"}</dd></div>
             </dl>
             <div className={styles.modalActions}>
@@ -476,6 +492,43 @@ function transactionTypeLabel(type: string) {
   return type.replaceAll("_", " ").toLowerCase();
 }
 
+function transactionDescriptionOnly(reason: string) {
+  const normalized = reason.trim();
+  const fromMarker = normalized.search(/\s+\|\s+From\s+/i);
+  if (fromMarker >= 0) return normalized.slice(0, fromMarker).trim();
+  const legacyFromMarker = normalized.search(/\s+From\s+.+?\s+\([^)]*,[^)]*\)\s+to\s+/i);
+  if (legacyFromMarker >= 0) return normalized.slice(0, legacyFromMarker).trim();
+  return normalized;
+}
+
+function manualTransferParties(reason: string) {
+  const markerIndex = reason.search(/\s+\|\s+From\s+/i);
+  if (markerIndex < 0) return null;
+  const partiesText = reason.slice(markerIndex).match(/\|\s+From\s+([\s\S]*)$/i);
+  if (!partiesText) return null;
+  const parties = partiesText[1];
+  const toIndex = parties.lastIndexOf(" to ");
+  if (toIndex < 0) return null;
+  const parseParty = (party: string) => {
+    const match = party.match(/^(.+?) \(([^,]+), ([^)]+)\)$/);
+    if (!match) return null;
+    const [, namedParty, accountNumber, bankName] = match;
+    const accountType = ["Checking", "Current", "Savings", "Corporate"].find((type) =>
+      namedParty.startsWith(`${type} `),
+    );
+    return {
+      name: accountType ? namedParty.slice(accountType.length + 1) : namedParty,
+      accountNumber,
+      bankName,
+      accountType,
+    };
+  };
+  const source = parseParty(parties.slice(0, toIndex));
+  const destination = parseParty(parties.slice(toIndex + 4));
+  if (!source || !destination) return null;
+  return { source, destination };
+}
+
 function transactionDescription(transaction: { type: string; reason: string }) {
   if (
     transaction.type === "ADMIN_ADJUSTMENT" ||
@@ -484,5 +537,5 @@ function transactionDescription(transaction: { type: string; reason: string }) {
   ) {
     return transactionTypeLabel(transaction.type);
   }
-  return transaction.reason || transactionTypeLabel(transaction.type);
+  return transactionDescriptionOnly(transaction.reason) || transactionTypeLabel(transaction.type);
 }

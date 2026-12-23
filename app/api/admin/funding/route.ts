@@ -3,6 +3,7 @@ import {
   AdminAuditAction,
   LedgerEntryDirection,
   LedgerTransactionType,
+  LedgerTransactionStatus,
   Prisma,
   VerificationStatus,
 } from "@/generated/prisma/client";
@@ -280,6 +281,24 @@ export async function POST(request: Request) {
     );
   }
 
+  try {
+    return await postFunding(request, actorUserId);
+  } catch (error) {
+    console.error("Admin funding POST failed", error);
+    return Response.json(
+      {
+        error:
+          error instanceof Error
+            ? `Funding request failed: ${error.message}`
+            : "Funding request failed.",
+      },
+      { status: 500 },
+    );
+  }
+}
+
+async function postFunding(request: Request, actorUserId: string) {
+
   let body: unknown;
   try {
     body = await request.json();
@@ -313,6 +332,16 @@ export async function POST(request: Request) {
   const amount = parseAmount(body.amount);
   const reason =
     typeof body.description === "string" ? body.description.trim() : "";
+  const requestedStatus =
+    typeof body.status === "string" ? body.status.trim().toUpperCase().replaceAll("-", "_") : "SUCCESSFUL";
+  const transactionStatus =
+    requestedStatus === "PENDING"
+      ? LedgerTransactionStatus.PENDING
+      : requestedStatus === "IN_PROGRESS"
+        ? LedgerTransactionStatus.IN_PROGRESS
+        : requestedStatus === "FAILED"
+          ? LedgerTransactionStatus.FAILED
+          : LedgerTransactionStatus.SUCCESSFUL;
   const transactionDateValue =
     typeof body.transactionDate === "string"
       ? body.transactionDate.trim()
@@ -348,8 +377,16 @@ export async function POST(request: Request) {
     reason.length < 8 ||
     reason.length > 500
   ) {
+    const validationError =
+      !validTransfer && !validCounter
+        ? "Provide verified source/destination accounts or a counter account."
+        : typeof branchCashAccountId !== "string" || !uuidPattern.test(branchCashAccountId)
+          ? "Provide a valid branch."
+          : !amount
+            ? "Provide a valid amount."
+            : "Description must be 8 to 500 characters.";
     return Response.json(
-      { error: "Provide verified source/destination accounts or a counter account, branch, valid type, and description of 8 to 500 characters." },
+      { error: validationError },
       { status: 400 },
     );
   }
@@ -364,18 +401,44 @@ export async function POST(request: Request) {
         if (!branch || !branch.isActive) {
           return { error: "The selected branch is unavailable or archived." };
         }
+        const sourceAccountNumber = String(manualTransfer.sourceAccountNumber).trim();
+        const destinationAccountNumber = String(manualTransfer.destinationAccountNumber).trim();
+        const [sourceAccount, destinationAccount] = await Promise.all([
+          sourceAccountNumber
+            ? transaction.account.findUnique({ where: { accountNumber: sourceAccountNumber } })
+            : null,
+          destinationAccountNumber
+            ? transaction.account.findUnique({ where: { accountNumber: destinationAccountNumber } })
+            : null,
+        ]);
+        const ledgerEntries: Prisma.LedgerEntryUncheckedCreateWithoutTransactionInput[] = [
+          { branchCashAccountId: branch.id, direction: LedgerEntryDirection.DEBIT, amount: amount as Prisma.Decimal, ...(transactionDate ? { createdAt: transactionDate } : {}) },
+          { branchCashAccountId: branch.id, direction: LedgerEntryDirection.CREDIT, amount: amount as Prisma.Decimal, ...(transactionDate ? { createdAt: transactionDate } : {}) },
+        ];
+        if (sourceAccount) {
+          ledgerEntries.push({ accountId: sourceAccount.id, direction: LedgerEntryDirection.DEBIT, amount: amount as Prisma.Decimal, ...(transactionDate ? { createdAt: transactionDate } : {}) });
+          await transaction.account.update({
+            where: { id: sourceAccount.id },
+            data: { balance: { decrement: amount as Prisma.Decimal } },
+          });
+        }
+        if (destinationAccount) {
+          ledgerEntries.push({ accountId: destinationAccount.id, direction: LedgerEntryDirection.CREDIT, amount: amount as Prisma.Decimal, ...(transactionDate ? { createdAt: transactionDate } : {}) });
+          await transaction.account.update({
+            where: { id: destinationAccount.id },
+            data: { balance: { increment: amount as Prisma.Decimal } },
+          });
+        }
         const ledgerTransaction = await transaction.ledgerTransaction.create({
           data: {
             id: randomUUID(),
             type: LedgerTransactionType.INTERNAL_TRANSFER,
+            ...(transactionStatus ? { status: transactionStatus } : {}),
             adminActorUserId: actorUserId,
             ...(transactionDate ? { createdAt: transactionDate } : {}),
-            reason: `${reason} | From ${String(manualTransfer.sourceAccountName)} (${String(manualTransfer.sourceAccountNumber)}, ${String(manualTransfer.sourceBankName)}) to ${String(manualTransfer.destinationAccountName)} (${String(manualTransfer.destinationAccountNumber)}, ${String(manualTransfer.destinationBankName)})`,
+            reason: `${reason} | From ${typeof manualTransfer.sourceAccountType === "string" && manualTransfer.sourceAccountType.trim() ? `${manualTransfer.sourceAccountType.trim()} ` : ""}${String(manualTransfer.sourceAccountName)} (${String(manualTransfer.sourceAccountNumber)}, ${String(manualTransfer.sourceBankName)}) to ${typeof manualTransfer.destinationAccountType === "string" && manualTransfer.destinationAccountType.trim() ? `${manualTransfer.destinationAccountType.trim()} ` : ""}${String(manualTransfer.destinationAccountName)} (${String(manualTransfer.destinationAccountNumber)}, ${String(manualTransfer.destinationBankName)})`,
             entries: {
-              create: [
-                { branchCashAccountId: branch.id, direction: LedgerEntryDirection.DEBIT, amount: amount as Prisma.Decimal, ...(transactionDate ? { createdAt: transactionDate } : {}) },
-                { branchCashAccountId: branch.id, direction: LedgerEntryDirection.CREDIT, amount: amount as Prisma.Decimal, ...(transactionDate ? { createdAt: transactionDate } : {}) },
-              ],
+              create: ledgerEntries,
             },
           },
           select: { id: true },
@@ -383,6 +446,8 @@ export async function POST(request: Request) {
         await transaction.adminAuditLog.create({
           data: {
             actorUserId,
+            ...(sourceAccount ? { accountId: sourceAccount.id } : {}),
+            branchCashAccountId: branch.id,
             action: AdminAuditAction.BRANCH_COUNTER_TRANSACTION,
             changedFields: "transfer",
             previousValue: amount.toString(),
@@ -488,6 +553,7 @@ export async function POST(request: Request) {
         data: {
           id: randomUUID(),
           type: LedgerTransactionType.INTERNAL_TRANSFER,
+          status: transactionStatus,
           adminActorUserId: actorUserId,
           ...(transactionDate ? { createdAt: transactionDate } : {}),
           reason,
@@ -648,6 +714,7 @@ export async function POST(request: Request) {
           direction === "CREDIT"
             ? LedgerTransactionType.COUNTER_DEPOSIT
             : LedgerTransactionType.COUNTER_WITHDRAWAL,
+        status: transactionStatus,
         adminActorUserId: actorUserId,
         ...(transactionDate ? { createdAt: transactionDate } : {}),
         reason,
